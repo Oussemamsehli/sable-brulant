@@ -196,3 +196,8 @@ button.level small { font-weight: 400; font-size: 12px; }
 button.level i { font-style: normal; font-size: 18px; color: #d9480f; }
 button.level:disabled { opacity: 0.45; cursor: default; box-shadow: none; transform: none; }
 #end-score { letter-spacing: 0.08em; }
+
+#career { gap: 14px; background: rgba(18, 30, 55, 0.82); }
+#career h2 { margin-bottom: 8px; }
+button.level:disabled { opacity: 1; background: #b8b4bd; color: #3d3a48; }
+button.level:disabled i { color: #6b6675; }

@@ -68,3 +68,9 @@ suivant compte double. Réglages : `FLAME` dans `config.js`.
 Huit défis à débloquer, notés de une à trois étoiles (`src/career.js`). La
 progression est gardée dans le navigateur. À la webcam, un saut sur l'écran de
 fin lance la suite.
+
+## Graphismes
+
+Halo lumineux, public, guirlandes, oiseaux, voilier, phare, confettis, flammes et
+poussière de sable, tout généré par le code. `G` coupe les effets coûteux ; le
+jeu le fait seul si l'affichage reste lent.

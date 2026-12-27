@@ -7,6 +7,8 @@ import { Hud } from './hud.js';
 import { KeyboardMouseInput, mergeIntents } from './input.js';
 import { attackerPose, createPlayer, defenderPose } from './player.js';
 import { createBallMesh, createWorld } from './scene.js';
+import { createEffects } from './effects.js';
+import { createScenery } from './scenery.js';
 import { createCamera } from './webcam/camera.js';
 import { WebcamControl } from './webcam/control.js';
 
@@ -26,11 +28,18 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 400);
-const { scene, net, time } = createWorld();
+const { scene, net, time, setNight } = createWorld();
+const scenery = createScenery(scene);
 const player = createPlayer();
 const rival = createPlayer({ jersey: '#3a2a78', shorts: '#e9c46a', skin: '#8d5a3b' });
 const ball = createBallMesh();
-scene.add(player.root, rival.root, ball);
+const marker = new THREE.Mesh(
+  new THREE.RingGeometry(0.45, 0.62, 32),
+  new THREE.MeshBasicMaterial({ color: '#9dffd8', transparent: true, opacity: 0.9 }),
+);
+marker.rotation.x = -Math.PI / 2;
+scene.add(player.root, rival.root, ball, marker);
+const effects = createEffects(renderer, scene, camera);
 
 const game = new Game();
 const input = new KeyboardMouseInput(canvas);
@@ -87,6 +96,7 @@ function start(mode, level = null) {
   // Avec la webcam, le temps de retourner à sa place.
   countdown = webcam.state === 'off' ? 0 : GESTURES.startCountdown;
   game.start(mode, level);
+  setNight(Boolean(game.level?.night));
   hud.showGame(game);
 }
 
@@ -98,6 +108,7 @@ function toMenu() {
   countdown = 0;
   upcoming = null;
   game.toMenu();
+  setNight(false);
   hud.showMenu();
 }
 
@@ -114,6 +125,7 @@ window.addEventListener('keydown', (e) => {
     else toMenu();
   }
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && (game.mode === 'menu' || game.mode === 'fini')) {
+    if (game.mode === 'menu' && !$('career').hidden) return; // le bouton choisi
     e.preventDefault();
     if (game.mode === 'fini') proceed();
     else if ($('career').hidden) start('chrono');
@@ -121,6 +133,11 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') sound.muted = !sound.muted;
   if (e.code === 'KeyC') webcam.calibrate();
   if (e.code === 'KeyV') toggleDebug();
+  if (e.code === 'KeyG') {
+    autoQuality = false;
+    setQuality(!effects.high);
+    hud.flash(effects.high ? 'Effets activés' : 'Effets réduits');
+  }
 });
 
 let netKick = 0;
@@ -130,13 +147,35 @@ function step(intents) {
   for (const e of game.events.splice(0)) {
     sound.handle(e);
     hud.handle(e);
-    if (e.type === 'score') netKick = 1;
+    if (e.type === 'score') {
+      netKick = 1;
+      scenery.cheer(e.double || e.points >= 3 ? 1 : 0.7);
+      effects.confetti(rim, e.double || e.swish ? 90 : 45);
+    }
+    if (e.type === 'block') effects.shake(1);
+    if (e.type === 'rim' || e.type === 'board') effects.shake(Math.min(0.35, e.speed / 20));
+    if (e.type === 'onfire' || e.type === 'fool' || e.type === 'rebound') scenery.cheer(0.5);
+    if (e.type === 'dribble' || e.type === 'floor') effects.dust({ x: game.ball.x, y: 0.05, z: game.ball.z }, 5);
     if (e.type === 'end') {
       endedAt = performance.now();
       if (game.level) upcoming = hud.showLevelEnd(game, e);
       else hud.showEnd(game);
     }
   }
+}
+
+const rim = { x: 0, y: 3.05, z: 0 };
+let stride = 0;
+
+// Effets coûteux (halo, ombres, pleine résolution) : coupés si l'ordinateur peine.
+let autoQuality = true;
+let slowTime = 0;
+function setQuality(high) {
+  effects.high = high;
+  renderer.shadowMap.enabled = high;
+  renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
+  scene.traverse((o) => o.material && [o.material].flat().forEach((m) => (m.needsUpdate = true)));
+  resize();
 }
 
 const camTarget = new THREE.Vector3(0, 2, 2);
@@ -174,12 +213,28 @@ function render(dt) {
   camTarget.lerp(lookGoal, k);
   camera.lookAt(camTarget);
 
+  if (game.ballState === 'flight' && game.shot.double) effects.flame(ball.position);
+  else if (game.flame === 1 && game.ballState === 'held') effects.flame(ball.position);
+  stride += p.speed * dt;
+  if (stride > 0.7) {
+    stride = 0;
+    effects.dust({ x: p.x, y: 0.05, z: p.z }, p.speed > 4 ? 7 : 3);
+  }
+  marker.visible = Boolean(game.spot) && game.playing;
+  if (marker.visible) {
+    marker.position.set(game.spot.x, 0.02, game.spot.z);
+    marker.scale.setScalar(1 + Math.sin(time.value * 5) * 0.08);
+  }
+  scenery.update(time.value, dt);
+  effects.update(dt, camera);
+
   hud.update(game);
-  renderer.render(scene, camera);
+  effects.render();
 }
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  effects.resize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -194,6 +249,13 @@ let queued = null; // intentions en attente du prochain pas de simulation
 renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
+  // Plus de 4 s sous 24 images par seconde : on allège.
+  slowTime = dt > 1 / 24 && !document.hidden ? slowTime + dt : 0;
+  if (autoQuality && effects.high && slowTime > 4) {
+    autoQuality = false;
+    setQuality(false);
+    hud.flash('Effets réduits (G pour les remettre)');
+  }
   webcam.update(now, $('cam-view'));
   // Le jeu attend pendant la calibration et le compte à rebours.
   const waiting = game.playing && (webcam.state === 'calibrating' || countdown > 0);

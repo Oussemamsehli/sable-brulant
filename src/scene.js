@@ -26,7 +26,7 @@ function createSky() {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: { sunDir: { value: SUN_DIR } },
+    uniforms: { sunDir: { value: SUN_DIR }, night: { value: 0 } },
     vertexShader: `
       varying vec3 vDir;
       void main() {
@@ -35,6 +35,7 @@ function createSky() {
       }`,
     fragmentShader: `
       uniform vec3 sunDir;
+      uniform float night;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
@@ -50,6 +51,18 @@ function createSky() {
         float stripes = rel < 0.1 ? step(0.34 + rel * 0.3, fract(rel * 5.0)) : 1.0;
         vec3 sun = mix(vec3(1.0, 0.45, 0.25), vec3(1.0, 0.93, 0.62), smoothstep(-1.0, 1.0, rel));
         col = mix(col, sun, disc * stripes);
+        // Bandes de nuages bas.
+        float wave = sin(d.x * 9.0 + sin(d.z * 7.0) * 2.0) * 0.012;
+        float cloud = smoothstep(0.55, 1.0, sin((d.y + wave) * 95.0)) * smoothstep(0.05, 0.1, d.y) * smoothstep(0.32, 0.16, d.y);
+        cloud *= smoothstep(-0.1, 0.8, sin(d.x * 4.0 + 1.3) + sin(d.z * 5.0));
+        col = mix(col, vec3(1.0, 0.55, 0.48), cloud * 0.55);
+        // Nuit : ciel profond, étoiles, soleil devenu lune pâle.
+        vec3 dark = mix(vec3(0.05, 0.035, 0.13), vec3(0.004, 0.006, 0.03), smoothstep(0.0, 0.5, h));
+        vec3 cell = floor(d * 160.0);
+        float star = step(0.995, fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453)) * smoothstep(0.04, 0.2, d.y);
+        star *= smoothstep(0.45, 0.1, length(fract(d * 160.0) - 0.5));
+        dark += vec3(star) + vec3(0.4, 0.46, 0.62) * disc;
+        col = mix(col, dark, night);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -59,7 +72,7 @@ function createSky() {
 
 function createSea(time) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { time, sunDir: { value: SUN_DIR } },
+    uniforms: { time, sunDir: { value: SUN_DIR }, night: { value: 0 } },
     vertexShader: `
       varying vec3 vWorld;
       void main() {
@@ -69,6 +82,7 @@ function createSea(time) {
       }`,
     fragmentShader: `
       uniform float time;
+      uniform float night;
       uniform vec3 sunDir;
       varying vec3 vWorld;
       void main() {
@@ -84,6 +98,7 @@ function createSea(time) {
         col += vec3(1.0, 0.66, 0.3) * glint * 0.85;
         float foam = smoothstep(0.45, 0.0, abs(p.y + 9.6 + sin(p.x * 0.5 + time) * 0.35));
         col = mix(col, vec3(1.0, 0.86, 0.75), foam * 0.7);
+        col = mix(col, col * vec3(0.18, 0.24, 0.45), night);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -318,10 +333,12 @@ export function createWorld() {
   const time = { value: 0 };
 
   const sky = createSky();
+  const sea = createSea(time);
   const { hoop, net } = createHoop();
-  scene.add(sky, createSea(time), createSand(), createCourt(), createProps(), hoop);
+  scene.add(sky, sea, createSand(), createCourt(), createProps(), hoop);
 
-  scene.add(new THREE.HemisphereLight('#ffc4a0', '#6a4a63', 1.5));
+  const ambient = new THREE.HemisphereLight('#ffc4a0', '#6a4a63', 1.5);
+  scene.add(ambient);
   const sun = new THREE.DirectionalLight('#ffb070', 2.3);
   sun.position.set(-9, 9, -3);
   sun.target.position.set(0, 0, 4);
@@ -333,5 +350,14 @@ export function createWorld() {
   fill.position.set(6, 5, 10);
   scene.add(sun, sun.target, fill);
 
-  return { scene, net, time };
+  function setNight(on) {
+    sky.material.uniforms.night.value = sea.material.uniforms.night.value = on ? 1 : 0;
+    ambient.color.set(on ? '#8ea2ff' : '#ffc4a0');
+    ambient.intensity = on ? 0.85 : 1.5;
+    sun.color.set(on ? '#aabbff' : '#ffb070');
+    sun.intensity = on ? 1.1 : 2.3;
+    scene.fog.color.set(on ? '#141433' : '#c9606a');
+  }
+
+  return { scene, net, time, setNight };
 }
