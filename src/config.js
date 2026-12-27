@@ -121,3 +121,13 @@ export const REBOUND = {
   timeout: 4, // ballon que personne ne prend
   lunge: 4.5, // à la webcam, un saut te projette vers le ballon (m/s)
 };
+
+// Jauge Flamme : pleine, le tir suivant compte double
+export const FLAME = {
+  basket: 0.34,
+  swish: 0.16, // bonus sans toucher l'arceau ni la planche
+  fool: 0.15, // défenseur trompé
+  rebound: 0.2,
+  miss: 0.2, // perdu à chaque tir raté
+  multiplier: 2,
+};

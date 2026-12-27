@@ -70,10 +70,11 @@ export class Hud {
     if (e.type === 'rebound') this.flash('Rebond !', 'good');
     if (e.type === 'out') this.flash('Ballon sorti', 'bad');
     if (e.type === 'lost') this.flash('Rebond défensif', 'bad');
+    if (e.type === 'onfire') this.flash('EN FEU ! Prochain tir ×2', 'good');
     if (e.type === 'fool') this.flash('Il a mordu !', 'good');
     if (e.type === 'block') this.flash('CONTRÉ !', 'bad');
     if (e.type === 'steal') this.flash('Intercepté !', 'bad');
-    if (e.type === 'score') this.flash(`${e.swish ? 'SWISH ! ' : 'PANIER ! '}+${e.points}`, 'good');
+    if (e.type === 'score') this.flash(`${e.double ? 'EN FEU ! ' : e.swish ? 'SWISH ! ' : 'PANIER ! '}+${e.points}`, 'good');
     if (e.type === 'miss') this.flash(e.quality === 'parfait' ? 'Raté' : `Raté — ${e.quality}`, 'bad');
     if (e.type === 'shoot' && e.quality === 'parfait') this.flash('Timing parfait', 'good');
   }
@@ -86,6 +87,9 @@ export class Hud {
     $('timer').classList.toggle('urgent', seconds <= 10);
 
     $('rival').textContent = game.defenseScore;
+    $('flame-fill').style.width = `${game.flame * 100}%`;
+    $('flame').classList.toggle('full', game.flame === 1);
+    $('flame-label').textContent = game.flame === 1 ? 'En feu : points ×2' : 'Flamme';
     const exposure = game.rules.duel && game.ballState === 'held' ? game.defender.exposure : 0;
     $('danger').hidden = exposure < 0.1;
     $('danger-fill').style.width = `${Math.min(1, exposure) * 100}%`;

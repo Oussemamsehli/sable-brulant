@@ -56,3 +56,9 @@ et la politique de sécurité de la page interdit les connexions externes.
 `E` changement de main, `A` entre les jambes, `X` pivot (touches d'un clavier AZERTY).
 À la webcam, dribbler de l'autre main change de main. Un geste fait près du
 défenseur peut l'emporter du mauvais côté, sauf s'il vient de voir le même.
+
+## Jauge Flamme
+
+Paniers (bonus sans toucher), défenseur trompé et rebonds la remplissent ; un tir
+raté la fait baisser, un contre ou une interception la vide. Pleine, le tir
+suivant compte double. Réglages : `FLAME` dans `config.js`.

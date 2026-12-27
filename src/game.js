@@ -1,6 +1,6 @@
 // Règles et état du jeu. Ne connaît ni le DOM ni Three.js : il reçoit des
 // "intentions" (déplacement, dribble, tir) et émet des événements.
-import { BALL, COURT, DEFENDER, DRIBBLE, HOOP, JUMP, MOVES, PLAYER, REBOUND, RULES, SHOT } from './config.js';
+import { BALL, COURT, DEFENDER, DRIBBLE, FLAME, HOOP, JUMP, MOVES, PLAYER, REBOUND, RULES, SHOT } from './config.js';
 import { Defender } from './defender.js';
 import { createBall, stepBall } from './physics.js';
 import { computeShot, hoopDistance, perfectHalfWidth, shotPoints } from './shot.js';
@@ -35,6 +35,7 @@ export class Game {
     this.streak = 0;
     this.timeLeft = RULES.roundSeconds;
     this.defenseScore = 0;
+    this.flame = 0; // 0..1
     this.hand = 1; // 1 : main droite, -1 : main gauche
     this.clock = 0;
     this.lastFool = { type: null, at: -Infinity };
@@ -62,6 +63,13 @@ export class Game {
     this.mode = 'menu';
     this.rules = MODES.libre;
     this.newPossession();
+  }
+
+  heat(amount) {
+    const wasFull = this.flame >= 1;
+    this.flame = clamp(this.flame + amount, 0, 1);
+    if (this.flame > 0.999) this.flame = 1;
+    if (!wasFull && this.flame === 1) this.emit('onfire');
   }
 
   emit(type, data = {}) {
@@ -246,6 +254,7 @@ export class Game {
   defenseStop(type) {
     this.defenseScore += DEFENDER.stopPoints;
     this.streak = 0;
+    this.flame = 0;
     this.restartIn = DEFENDER.resetDelay;
     this.emit(type, { points: DEFENDER.stopPoints });
   }
@@ -285,6 +294,7 @@ export class Game {
     d.fool(-f.z * from, f.x * from); // emporté du côté où était le ballon
     this.lastFool = { type, at: this.clock };
     this.emit('fool', { move: type });
+    this.heat(FLAME.fool);
   }
 
   endMove() {
@@ -388,6 +398,7 @@ export class Game {
       done: false,
       touched: false,
       loose: false,
+      double: this.flame === 1,
       age: 0,
       floorAge: null,
     };
@@ -412,11 +423,15 @@ export class Game {
         if (shot.scored || shot.done) continue;
         shot.scored = true;
         shot.done = true;
-        this.score += shot.points;
+        const points = shot.points * (shot.double ? FLAME.multiplier : 1);
+        this.score += points;
         this.made++;
         this.streak++;
         if (this.rules.duel) this.restartIn = DEFENDER.resetDelay;
-        this.emit('score', { points: shot.points, swish: !shot.touched });
+        this.emit('score', { points, swish: !shot.touched, double: shot.double });
+        // Un tir doublé consomme la jauge.
+        if (shot.double) this.flame = 0;
+        else this.heat(FLAME.basket + (shot.touched ? 0 : FLAME.swish));
         continue;
       }
       if (e.type === 'rim' || e.type === 'board') shot.touched = true;
@@ -463,6 +478,7 @@ export class Game {
       defender.exposure = 0;
       this.giveBall();
       this.emit('rebound');
+      this.heat(FLAME.rebound);
     } else if (defender.looseTime > REBOUND.delay && reach(defender) < REBOUND.defenderRadius && ball.y < REBOUND.defenderHeight) {
       this.shot.loose = false;
       this.ballState = 'stolen';
@@ -475,6 +491,7 @@ export class Game {
   miss() {
     this.shot.done = true;
     this.streak = 0;
+    this.flame = this.shot.double ? 0 : Math.max(0, this.flame - FLAME.miss);
     if (this.rules.duel) {
       this.shot.loose = true;
       this.restartIn = REBOUND.timeout;

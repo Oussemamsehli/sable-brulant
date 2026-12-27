@@ -178,3 +178,10 @@ kbd { padding: 1px 6px; background: rgba(18, 63, 82, 0.85); border: 1px solid va
   pointer-events: none;
   white-space: pre-line;
 }
+
+#flame { position: absolute; top: 108px; left: 16px; width: 200px; text-shadow: 1px 1px 2px #000; }
+#flame small { display: block; font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+#flame span { display: block; height: 12px; margin-top: 3px; overflow: hidden; background: rgba(18, 63, 82, 0.85); border: 2px solid var(--cream); border-radius: 8px; }
+#flame-fill { display: block; height: 100%; width: 0; background: linear-gradient(to right, #ffd166, #ff6b4a); transition: width 0.25s; }
+#flame.full span { box-shadow: 0 0 14px 3px #ffb347; animation: blaze 0.5s ease-in-out infinite alternate; }
+@keyframes blaze { to { box-shadow: 0 0 24px 8px #ff6b4a; } }
