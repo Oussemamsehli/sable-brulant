@@ -49,3 +49,9 @@ courte pause, puis poussée vers le haut = tir ; un saut lâche aussi le ballon
 Vie privée : les images restent sur la machine. `@mediapipe/tasks-vision` est figé
 en 0.10.21 (des versions plus récentes envoient des statistiques d'usage à Google),
 et la politique de sécurité de la page interdit les connexions externes.
+
+## Gestes techniques
+
+`E` changement de main, `A` entre les jambes, `X` pivot (touches d'un clavier AZERTY).
+À la webcam, dribbler de l'autre main change de main. Un geste fait près du
+défenseur peut l'emporter du mauvais côté, sauf s'il vient de voir le même.

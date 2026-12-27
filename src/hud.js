@@ -67,6 +67,7 @@ export class Hud {
   }
 
   handle(e) {
+    if (e.type === 'fool') this.flash('Il a mordu !', 'good');
     if (e.type === 'block') this.flash('CONTRÉ !', 'bad');
     if (e.type === 'steal') this.flash('Intercepté !', 'bad');
     if (e.type === 'score') this.flash(`${e.swish ? 'SWISH ! ' : 'PANIER ! '}+${e.points}`, 'good');

@@ -23,6 +23,7 @@ export class GestureDetector {
     this.lowest = 0;
     this.armed = [true, true];
     this.dribbleUntil = 0;
+    this.dribbleHand = 0; // -1 gauche, 1 droite
     this.standing = null; // hauteur habituelle des hanches et des épaules
     this.airborne = false;
     this.jumpedAt = -Infinity;
@@ -148,11 +149,16 @@ export class GestureDetector {
       if (this.shot === 'idle' && this.armed[i] && height < d.below && -speeds[i] > d.speed) {
         this.armed[i] = false;
         this.dribbleUntil = time + d.latch;
+        // Image en miroir : la droite du joueur a le plus grand x.
+        const shoulderX = (this.body.shoulderA.x + this.body.shoulderB.x) / 2;
+        const across = (this.body[HANDS[i]].x - shoulderX) / unit;
+        this.dribbleHand = Math.abs(across) > d.sideMargin ? Math.sign(across) : 0;
       }
     });
     out.dribble = time < this.dribbleUntil;
+    out.hand = out.dribble ? this.dribbleHand : 0;
 
-    this.values = { offset, heights, speeds, mean, jump: rise, rise: this.shot === 'ready' ? mean - this.lowest : 0 };
+    this.values = { hand: this.dribbleHand, offset, heights, speeds, mean, jump: rise, rise: this.shot === 'ready' ? mean - this.lowest : 0 };
     return out;
   }
 }

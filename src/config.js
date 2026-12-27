@@ -98,3 +98,13 @@ export const JUMP = {
   minCharge: 0.35, // jauge déjà avancée : son timing compte ; sinon il est tiré au sort
   spread: 0.22, // écart possible autour du timing parfait pour un saut sans jauge
 };
+
+// Gestes techniques
+export const MOVES = {
+  duration: { crossover: 0.4, legs: 0.55, spin: 0.6 },
+  cooldown: 0.25,
+  foolRange: 2.2, // le défenseur doit être assez près pour mordre
+  foolCooldown: 1.6, // et ne mord pas deux fois de suite au même geste
+  stun: 0.45, // temps pendant lequel il est emporté du mauvais côté
+  shove: 2.2, // sa vitesse dans ce mauvais sens
+};

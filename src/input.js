@@ -6,7 +6,7 @@ export class KeyboardMouseInput {
   constructor(target) {
     this.keys = new Set();
     this.mouseDribble = false;
-    this.pending = { shootStart: false, shootRelease: false, shootCancel: false, recall: false };
+    this.pending = { shootStart: false, shootRelease: false, shootCancel: false, recall: false, move: null };
     this.shootSource = null; // 'Space' ou 'mouse'
 
     // event.code désigne la position physique : ZQSD sur AZERTY = WASD.
@@ -16,6 +16,10 @@ export class KeyboardMouseInput {
       this.keys.add(e.code);
       if (e.code === 'Space') this.startShot('Space');
       if (e.code === 'KeyR') this.pending.recall = true;
+      // Sur AZERTY : E, A et X.
+      if (e.code === 'KeyE') this.pending.move = 'crossover';
+      if (e.code === 'KeyQ') this.pending.move = 'legs';
+      if (e.code === 'KeyX') this.pending.move = 'spin';
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
@@ -49,7 +53,7 @@ export class KeyboardMouseInput {
     this.keys.clear();
     this.mouseDribble = false;
     this.shootSource = null;
-    this.pending = { shootStart: false, shootRelease: false, shootCancel: cancel, recall: false };
+    this.pending = { shootStart: false, shootRelease: false, shootCancel: cancel, recall: false, move: null };
   }
 
   /** Lit les intentions ; les événements ponctuels sont consommés. */
@@ -62,7 +66,7 @@ export class KeyboardMouseInput {
       dribble: down('KeyF') || this.mouseDribble,
       ...this.pending,
     };
-    this.pending = { shootStart: false, shootRelease: false, shootCancel: false, recall: false };
+    this.pending = { shootStart: false, shootRelease: false, shootCancel: false, recall: false, move: null };
     return intents;
   }
 }
@@ -79,6 +83,8 @@ export function mergeIntents(keyboard, webcam) {
     shootRelease: keyboard.shootRelease || webcam.shootRelease,
     shootCancel: keyboard.shootCancel || webcam.shootCancel,
     jump: webcam.jump,
+    hand: webcam.hand,
+    move: keyboard.move,
     recall: keyboard.recall,
     assist: keyboard.shootStart ? undefined : webcam.assist,
   };

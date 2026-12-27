@@ -25,7 +25,7 @@ export class WebcamControl {
   }
 
   neutral() {
-    return { moveX: 0, sprint: false, dribble: false, shootStart: false, shootRelease: false, shootCancel: false, jump: false };
+    return { moveX: 0, sprint: false, dribble: false, hand: 0, shootStart: false, shootRelease: false, shootCancel: false, jump: false };
   }
 
   set(state, message = '') {

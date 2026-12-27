@@ -1,6 +1,6 @@
 // IA du défenseur : il se place entre l'attaquant et le panier, avec un temps
 // de retard, saute sur les tirs et pique le ballon s'il reste exposé.
-import { COURT, DEFENDER as D } from './config.js';
+import { COURT, DEFENDER as D, MOVES } from './config.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -18,6 +18,15 @@ export class Defender {
     this.jumpT = null; // temps écoulé depuis le début du saut
     this.jumped = false;
     this.exposure = 0; // 0..1, à 1 le ballon est pris
+    this.stun = 0; // trompé par un geste technique
+  }
+
+  /** Il part dans la direction (x, z) et met un instant à se reprendre. */
+  fool(x, z) {
+    this.stun = MOVES.stun;
+    this.vx = x * MOVES.shove;
+    this.vz = z * MOVES.shove;
+    this.exposure = 0;
   }
 
   get jumpHeight() {
@@ -48,7 +57,7 @@ export class Defender {
     if (this.jumpT !== null) {
       this.jumpT += dt;
       if (this.jumpT >= D.jumpTime) this.jumpT = null;
-    } else if (!this.jumped && this.chargeTime >= D.jumpDelay && gapToHim < D.jumpRange) {
+    } else if (this.stun <= 0 && !this.jumped && this.chargeTime >= D.jumpDelay && gapToHim < D.jumpRange) {
       this.jumpT = 0;
       this.jumped = true;
     }
@@ -69,6 +78,12 @@ export class Defender {
       wantZ *= max / want;
     }
     // Inertie : un changement de direction le prend à contre-pied.
+    if (this.stun > 0) {
+      // Emporté par son élan : il ne corrige pas sa course.
+      this.stun -= dt;
+      wantX = this.vx;
+      wantZ = this.vz;
+    }
     const dvx = wantX - this.vx;
     const dvz = wantZ - this.vz;
     const dv = Math.hypot(dvx, dvz);
@@ -113,7 +128,7 @@ export class Defender {
   /** Renvoie true quand l'interception réussit. */
   watchBall(dt, ball, dribbling, charging) {
     const reach = Math.hypot(ball.x - this.x, ball.z - this.z);
-    if (!charging && this.jumpT === null && this.time > D.wakeUp && reach < D.stealReach) {
+    if (!charging && this.stun <= 0 && this.jumpT === null && this.time > D.wakeUp && reach < D.stealReach) {
       this.exposure += (dt * (dribbling ? 1 : 0.5)) / D.stealTime;
     } else {
       this.exposure = Math.max(0, this.exposure - dt * D.stealRecovery);

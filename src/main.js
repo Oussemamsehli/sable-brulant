@@ -191,13 +191,13 @@ renderer.setAnimationLoop((now) => {
   if (queued) {
     if (queued.shootStart) read.assist = queued.assist; // pas encore joué
     if (queued.jump) read.assist ??= queued.assist;
-    for (const key of ['shootStart', 'shootRelease', 'shootCancel', 'recall', 'jump']) read[key] ||= queued[key];
+    for (const key of ['shootStart', 'shootRelease', 'shootCancel', 'recall', 'jump', 'move']) read[key] ||= queued[key];
   }
   queued = read;
   while (accumulator >= STEP) {
     step(queued);
     // Les événements ponctuels ne servent qu'au premier pas.
-    queued = { ...queued, shootStart: false, shootRelease: false, shootCancel: false, recall: false, jump: false };
+    queued = { ...queued, shootStart: false, shootRelease: false, shootCancel: false, recall: false, jump: false, move: null };
     accumulator -= STEP;
   }
   render(dt);

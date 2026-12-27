@@ -108,7 +108,10 @@ export function createPlayer({ jersey = '#ff6b4a', shorts = '#123f52', skin = '#
 
 export function attackerPose(game) {
   const p = game.player;
-  const f = game.facing();
+  const toHoop = game.facing();
+  const cos = Math.cos(game.spinAngle);
+  const sin = Math.sin(game.spinAngle);
+  const f = { x: toHoop.x * cos - toHoop.z * sin, z: toHoop.x * sin + toHoop.z * cos };
   return {
     x: p.x,
     z: p.z,
@@ -117,11 +120,14 @@ export function attackerPose(game) {
     speed: p.speed,
     walk: p.walk,
     jump: game.jumpHeight,
+    stance: game.move?.type === 'legs' ? 1.3 : 0, // jambes écartées
     ball: game.ball,
     hands(side, ball, swing, hand) {
       const isRight = side < 0;
       const holding = game.ballState === 'held';
-      if (holding && game.dribbling && isRight) hand.set(ball.x, Math.max(0.72, ball.y + BALL.radius), ball.z);
+      // La main qui dribble ; pendant un geste, celle du côté du ballon (x local < 0 : droite).
+      const active = game.move ? ball.x < 0 === isRight : game.hand > 0 === isRight;
+      if (holding && game.dribbling && active) hand.set(ball.x, Math.max(0.72, ball.y + BALL.radius), ball.z);
       else if (holding && !game.dribbling) hand.set(ball.x + side * BALL.radius, ball.y - 0.03, ball.z);
       else if (game.ballState === 'flight' && game.shot.age < 0.45) hand.set(side * 0.17, 2.05, 0.3); // fin de geste
       else hand.set(side * 0.36, 0.95, swing * 0.25 + 0.05);

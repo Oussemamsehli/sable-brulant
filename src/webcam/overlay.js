@@ -73,7 +73,7 @@ export function drawOverlay(canvas, { video, landmarks, detector, debug, config 
     `mains ${v.heights.map(fixed).join(' ')}`,
     `vitesses ${v.speeds.map(fixed).join(' ')} (dribble < -${dribble.speed})`,
     `tir ${detector.shot} · poussée ${fixed(v.rise)}/${shot.pushRise}`,
-    `saut ${fixed(v.jump)}/${config.jump.rise}`,
+    `saut ${fixed(v.jump)}/${config.jump.rise} · dribble ${v.hand > 0 ? 'droite' : v.hand < 0 ? 'gauche' : '-'}`,
   ];
   g.fillStyle = 'rgba(0,0,0,0.65)';
   g.fillRect(0, height - rows.length * 15 - 6, width, rows.length * 15 + 6);

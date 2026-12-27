@@ -1,6 +1,6 @@
 // Règles et état du jeu. Ne connaît ni le DOM ni Three.js : il reçoit des
 // "intentions" (déplacement, dribble, tir) et émet des événements.
-import { BALL, COURT, DEFENDER, DRIBBLE, JUMP, PLAYER, RULES, SHOT } from './config.js';
+import { BALL, COURT, DEFENDER, DRIBBLE, JUMP, MOVES, PLAYER, RULES, SHOT } from './config.js';
 import { Defender } from './defender.js';
 import { createBall, stepBall } from './physics.js';
 import { computeShot, hoopDistance, perfectHalfWidth, shotPoints } from './shot.js';
@@ -35,6 +35,9 @@ export class Game {
     this.streak = 0;
     this.timeLeft = RULES.roundSeconds;
     this.defenseScore = 0;
+    this.hand = 1; // 1 : main droite, -1 : main gauche
+    this.clock = 0;
+    this.lastFool = { type: null, at: -Infinity };
     this.events.length = 0;
     this.newPossession();
   }
@@ -74,6 +77,8 @@ export class Game {
     this.charge = null;
     this.assist = NO_ASSIST;
     this.jumpShot = false; // saut en cours qui va lâcher le ballon
+    this.move = null; // geste technique en cours : { type, t, from, to }
+    this.moveCooldown = 0;
     this.dribblePhase = 0;
     this.dribbling = false;
     this.shot = null;
@@ -83,6 +88,11 @@ export class Game {
 
   get jumpHeight() {
     return this.jumpT === null ? 0 : Math.sin((Math.PI * this.jumpT) / JUMP.duration) * JUMP.height;
+  }
+
+  // Rotation du corps pendant un pivot.
+  get spinAngle() {
+    return this.move?.type === 'spin' ? (2 * Math.PI * this.move.t * this.move.from) / MOVES.duration.spin : 0;
   }
 
   // Direction horizontale du joueur vers le panier.
@@ -97,8 +107,11 @@ export class Game {
   }
 
   placeHeldBall() {
-    const f = this.facing();
-    const side = { x: -f.z, z: f.x }; // main droite
+    const toHoop = this.facing();
+    const cos = Math.cos(this.spinAngle);
+    const sin = Math.sin(this.spinAngle);
+    const f = { x: toHoop.x * cos - toHoop.z * sin, z: toHoop.x * sin + toHoop.z * cos };
+    const side = { x: -f.z, z: f.x }; // côté droit
     const p = this.player;
     let ahead = 0.34;
     let right = 0;
@@ -107,13 +120,25 @@ export class Game {
       // Le ballon monte vers le point de lâcher.
       const t = Math.min(1, this.charge / 0.35);
       ahead = 0.34 - 0.19 * t;
-      right = 0.08 * t;
+      right = 0.08 * t * this.hand;
       y = 1.15 + (PLAYER.releaseHeight - 1.15) * t;
+    } else if (this.move) {
+      const { type, t, from, to } = this.move;
+      const s = Math.min(1, t / MOVES.duration[type]);
+      const ease = s * s * (3 - 2 * s);
+      right = 0.42 * (from + (to - from) * ease);
+      y = BALL.radius + 0.6 * Math.abs(1 - 2 * s); // un rebond bas
+      if (type === 'crossover') ahead = 0.48; // passe devant : exposé
+      else if (type === 'legs') ahead = 0.42 * Math.abs(1 - 2 * s); // passe sous le corps
+      else {
+        ahead = 0.1;
+        y = 0.9;
+      }
     } else if (this.dribbling) {
       const s = this.dribblePhase; // 0 = main, 0.5 = sol
       const h = Math.abs(1 - 2 * s);
       ahead = 0.32;
-      right = 0.42;
+      right = 0.42 * this.hand;
       y = BALL.radius + (1.0 - BALL.radius) * (1 - (1 - h) ** 2);
     }
     this.ball.x = p.x + f.x * ahead + side.x * right;
@@ -124,6 +149,7 @@ export class Game {
   /** input : { moveX, moveZ, sprint, dribble, shootStart, shootRelease, shootCancel, recall } */
   step(dt, input) {
     if (!this.playing) return;
+    this.clock += dt;
     this.movePlayer(dt, input);
     if (this.jumpT !== null) {
       this.jumpT += dt;
@@ -214,12 +240,61 @@ export class Game {
 
   // Saut avec le ballon : on garde le timing de la jauge si elle est lancée.
   startJumpShot(input) {
+    this.endMove();
     this.assist = input.assist ?? this.assist;
     if (this.charge === null || this.charge < JUMP.minCharge) {
       this.charge = SHOT.sweetSpot + (this.random() * 2 - 1) * JUMP.spread;
     }
     this.jumpShot = true;
     this.dribbling = false;
+  }
+
+  startMove(type) {
+    const from = this.hand;
+    this.move = { type, t: 0, from, to: type === 'spin' ? from : -from };
+    this.dribbling = true;
+    this.dribblePhase = 0;
+    this.emit('move', { move: type });
+    if (this.rules.duel) this.tryFool(type, from);
+  }
+
+  // Le défenseur mord s'il est proche et ne vient pas de voir le même geste.
+  tryFool(type, from) {
+    const d = this.defender;
+    const gap = Math.hypot(d.x - this.player.x, d.z - this.player.z);
+    const recent = this.clock - this.lastFool.at < MOVES.foolCooldown;
+    if (gap > MOVES.foolRange || recent || type === this.lastFool.type) return;
+    const f = this.facing();
+    d.fool(-f.z * from, f.x * from); // emporté du côté où était le ballon
+    this.lastFool = { type, at: this.clock };
+    this.emit('fool', { move: type });
+  }
+
+  endMove() {
+    if (!this.move) return;
+    this.hand = this.move.to;
+    this.move = null;
+    this.moveCooldown = MOVES.cooldown;
+    this.dribbling = false;
+    this.dribblePhase = 0;
+  }
+
+  // Renvoie true tant qu'un geste est en cours.
+  stepMove(dt, input) {
+    this.moveCooldown = Math.max(0, this.moveCooldown - dt);
+    if (!this.move && this.moveCooldown === 0) {
+      // Dribbler de l'autre main (webcam) fait un changement de main.
+      const switches = input.dribble && input.hand && input.hand !== this.hand;
+      const type = input.move ?? (switches ? 'crossover' : null);
+      if (type) this.startMove(type);
+    }
+    if (!this.move) return false;
+    const half = MOVES.duration[this.move.type] / 2;
+    const before = this.move.t;
+    this.move.t += dt;
+    if (before < half && this.move.t >= half) this.emit('dribble');
+    if (this.move.t >= half * 2) this.endMove();
+    return true;
   }
 
   stepHeld(dt, input, jumps) {
@@ -230,6 +305,7 @@ export class Game {
       return;
     }
     if (input.shootStart && this.charge === null && this.timeLeft > 0) {
+      this.endMove();
       this.charge = 0;
       this.dribbling = false;
       // Le tir à la webcam demande une jauge plus lente et plus tolérante.
@@ -243,6 +319,8 @@ export class Game {
         this.shoot();
         return;
       }
+    } else if (this.stepMove(dt, input)) {
+      // le geste technique pilote le ballon
     } else {
       // Dribble : automatique en mouvement, ou à la demande sur place.
       const wants = input.dribble || this.player.speed > 0.2;

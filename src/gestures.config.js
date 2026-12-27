@@ -36,6 +36,7 @@ export const GESTURES = {
     speed: 1.2, // vitesse de descente (torses/s)
     rearm: 0.25, // il faut remonter à cette vitesse avant le dribble suivant
     latch: 0.2, // durée pendant laquelle le geste reste actif (s)
+    sideMargin: 0.05, // main à gauche ou à droite du milieu des épaules (torses)
   },
 
   jump: {
