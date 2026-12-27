@@ -1,0 +1,360 @@
+// Règles et état du jeu. Ne connaît ni le DOM ni Three.js : il reçoit des
+// "intentions" (déplacement, dribble, tir) et émet des événements.
+import { BALL, COURT, DEFENDER, DRIBBLE, JUMP, PLAYER, RULES, SHOT } from './config.js';
+import { Defender } from './defender.js';
+import { createBall, stepBall } from './physics.js';
+import { computeShot, hoopDistance, perfectHalfWidth, shotPoints } from './shot.js';
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+const NO_ASSIST = { chargeTime: SHOT.chargeTime, windowScale: 1 };
+
+const MODES = {
+  libre: { timed: false, duel: false },
+  chrono: { timed: true, duel: false },
+  duel: { timed: true, duel: true },
+};
+
+export class Game {
+  constructor(random = Math.random) {
+    this.random = random;
+    this.events = [];
+    this.player = { x: 0, z: 5, speed: 0, walk: 0 };
+    this.ball = createBall();
+    this.defender = new Defender();
+    this.mode = 'menu'; // menu | libre | chrono | duel | fini
+    this.lastMode = null; // mode de la partie en cours ou terminée
+    this.rules = MODES.libre;
+    this.resetRound();
+  }
+
+  resetRound() {
+    this.score = 0;
+    this.made = 0;
+    this.attempts = 0;
+    this.streak = 0;
+    this.timeLeft = RULES.roundSeconds;
+    this.defenseScore = 0;
+    this.events.length = 0;
+    this.newPossession();
+  }
+
+  newPossession() {
+    const start = this.rules.duel ? DEFENDER.attackerStart : { x: 0, z: 5 };
+    Object.assign(this.player, start, { speed: 0 });
+    this.defender.reset(this.player);
+    this.restartIn = null; // duel : délai avant la possession suivante
+    this.jumpT = null; // temps écoulé depuis le début du saut
+    this.giveBall();
+  }
+
+  start(mode) {
+    this.mode = mode;
+    this.lastMode = mode;
+    this.rules = MODES[mode];
+    this.resetRound();
+  }
+
+  toMenu() {
+    this.mode = 'menu';
+    this.rules = MODES.libre;
+    this.newPossession();
+  }
+
+  emit(type, data = {}) {
+    this.events.push({ type, ...data });
+  }
+
+  get playing() {
+    return Object.hasOwn(MODES, this.mode);
+  }
+
+  giveBall() {
+    this.ballState = 'held'; // held | flight | stolen
+    this.charge = null;
+    this.assist = NO_ASSIST;
+    this.jumpShot = false; // saut en cours qui va lâcher le ballon
+    this.dribblePhase = 0;
+    this.dribbling = false;
+    this.shot = null;
+    Object.assign(this.ball, { vx: 0, vy: 0, vz: 0 });
+    this.placeHeldBall();
+  }
+
+  get jumpHeight() {
+    return this.jumpT === null ? 0 : Math.sin((Math.PI * this.jumpT) / JUMP.duration) * JUMP.height;
+  }
+
+  // Direction horizontale du joueur vers le panier.
+  facing() {
+    const d = hoopDistance(this.player.x, this.player.z) || 1;
+    return { x: -this.player.x / d, z: -this.player.z / d };
+  }
+
+  releasePoint() {
+    const f = this.facing();
+    return { x: this.player.x + f.x * 0.15, y: PLAYER.releaseHeight + this.jumpHeight, z: this.player.z + f.z * 0.15 };
+  }
+
+  placeHeldBall() {
+    const f = this.facing();
+    const side = { x: -f.z, z: f.x }; // main droite
+    const p = this.player;
+    let ahead = 0.34;
+    let right = 0;
+    let y = 1.15;
+    if (this.charge !== null) {
+      // Le ballon monte vers le point de lâcher.
+      const t = Math.min(1, this.charge / 0.35);
+      ahead = 0.34 - 0.19 * t;
+      right = 0.08 * t;
+      y = 1.15 + (PLAYER.releaseHeight - 1.15) * t;
+    } else if (this.dribbling) {
+      const s = this.dribblePhase; // 0 = main, 0.5 = sol
+      const h = Math.abs(1 - 2 * s);
+      ahead = 0.32;
+      right = 0.42;
+      y = BALL.radius + (1.0 - BALL.radius) * (1 - (1 - h) ** 2);
+    }
+    this.ball.x = p.x + f.x * ahead + side.x * right;
+    this.ball.z = p.z + f.z * ahead + side.z * right;
+    this.ball.y = y + this.jumpHeight;
+  }
+
+  /** input : { moveX, moveZ, sprint, dribble, shootStart, shootRelease, shootCancel, recall } */
+  step(dt, input) {
+    if (!this.playing) return;
+    this.movePlayer(dt, input);
+    if (this.jumpT !== null) {
+      this.jumpT += dt;
+      if (this.jumpT >= JUMP.duration) this.jumpT = null;
+    }
+    const jumps = input.jump && this.jumpT === null;
+    if (jumps) this.jumpT = 0;
+    if (this.rules.duel) this.stepDefender(dt);
+
+    if (this.rules.timed && this.timeLeft > 0) {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      if (this.timeLeft === 0) {
+        this.charge = null;
+        this.emit('buzzer');
+      }
+    }
+
+    if (this.ballState === 'held') this.stepHeld(dt, input, jumps);
+    else if (this.ballState === 'flight') this.stepFlight(dt, input);
+    else this.placeStolenBall();
+
+    if (this.rules.duel) this.stepPossession(dt);
+
+    // Le tir lâché avant la sirène compte : on attend qu'il soit joué.
+    if (this.rules.timed && this.timeLeft === 0) {
+      const pending = this.shot && !this.shot.done;
+      if (!pending) {
+        this.mode = 'fini';
+        this.emit('end');
+      }
+    }
+  }
+
+  movePlayer(dt, input) {
+    const p = this.player;
+    let { moveX = 0, moveZ = 0 } = input;
+    const len = Math.hypot(moveX, moveZ);
+    if (len > 1) {
+      moveX /= len;
+      moveZ /= len;
+    }
+    // Pieds fixes pendant la préparation du tir.
+    const max = this.charge !== null ? 0 : input.sprint ? PLAYER.sprintSpeed : PLAYER.speed;
+    const x0 = p.x;
+    const z0 = p.z;
+    p.x = clamp(p.x + moveX * max * dt, -COURT.halfWidth, COURT.halfWidth);
+    p.z = clamp(p.z + moveZ * max * dt, COURT.minZ, COURT.maxZ);
+    const d = hoopDistance(p.x, p.z);
+    if (d < COURT.minHoopDistance) {
+      p.x *= COURT.minHoopDistance / d;
+      p.z *= COURT.minHoopDistance / d;
+    }
+    p.speed = Math.hypot(p.x - x0, p.z - z0) / dt;
+    p.walk += p.speed * dt;
+  }
+
+  stepDefender(dt) {
+    const d = this.defender;
+    const p = this.player;
+    d.step(dt, p, this.charge !== null, this.assist.chargeTime / SHOT.chargeTime);
+    // Le défenseur tient sa position : c'est l'attaquant qui est repoussé.
+    const dx = p.x - d.x;
+    const dz = p.z - d.z;
+    const gap = Math.hypot(dx, dz);
+    if (gap > 0 && gap < DEFENDER.bodyDistance) {
+      p.x = clamp(d.x + (dx / gap) * DEFENDER.bodyDistance, -COURT.halfWidth, COURT.halfWidth);
+      p.z = clamp(d.z + (dz / gap) * DEFENDER.bodyDistance, COURT.minZ, COURT.maxZ);
+    }
+  }
+
+  stepPossession(dt) {
+    if (this.restartIn === null) return;
+    this.restartIn -= dt;
+    if (this.restartIn <= 0 && this.timeLeft > 0) this.newPossession();
+  }
+
+  defenseStop(type) {
+    this.defenseScore += DEFENDER.stopPoints;
+    this.streak = 0;
+    this.restartIn = DEFENDER.resetDelay;
+    this.emit(type, { points: DEFENDER.stopPoints });
+  }
+
+  placeStolenBall() {
+    const d = this.defender;
+    Object.assign(this.ball, { x: d.x, y: 1.15, z: d.z + 0.34 });
+  }
+
+  // Saut avec le ballon : on garde le timing de la jauge si elle est lancée.
+  startJumpShot(input) {
+    this.assist = input.assist ?? this.assist;
+    if (this.charge === null || this.charge < JUMP.minCharge) {
+      this.charge = SHOT.sweetSpot + (this.random() * 2 - 1) * JUMP.spread;
+    }
+    this.jumpShot = true;
+    this.dribbling = false;
+  }
+
+  stepHeld(dt, input, jumps) {
+    if (jumps && this.timeLeft > 0) this.startJumpShot(input);
+    if (this.jumpShot) {
+      this.placeHeldBall();
+      if (this.jumpT === null || this.jumpT >= JUMP.releaseAt) this.shoot();
+      return;
+    }
+    if (input.shootStart && this.charge === null && this.timeLeft > 0) {
+      this.charge = 0;
+      this.dribbling = false;
+      // Le tir à la webcam demande une jauge plus lente et plus tolérante.
+      this.assist = input.assist ?? NO_ASSIST;
+    }
+    if (input.shootCancel) this.charge = null;
+
+    if (this.charge !== null) {
+      this.charge = Math.min(1, this.charge + dt / this.assist.chargeTime);
+      if (input.shootRelease || this.charge >= 1) {
+        this.shoot();
+        return;
+      }
+    } else {
+      // Dribble : automatique en mouvement, ou à la demande sur place.
+      const wants = input.dribble || this.player.speed > 0.2;
+      if (wants && !this.dribbling) {
+        this.dribbling = true;
+        this.dribblePhase = 0;
+      }
+      if (this.dribbling) {
+        const before = this.dribblePhase;
+        this.dribblePhase += dt / DRIBBLE.period;
+        if (before < 0.5 && this.dribblePhase >= 0.5) this.emit('dribble');
+        if (this.dribblePhase >= 1) {
+          if (wants) this.dribblePhase -= 1;
+          else {
+            this.dribbling = false;
+            this.dribblePhase = 0;
+          }
+        }
+      }
+    }
+    this.placeHeldBall();
+
+    if (this.rules.duel && this.timeLeft > 0 && this.defender.watchBall(dt, this.ball, this.dribbling, this.charge !== null)) {
+      this.ballState = 'stolen';
+      this.charge = null;
+      this.dribbling = false;
+      this.placeStolenBall();
+      this.defenseStop('steal');
+    }
+  }
+
+  // 1 : tir ouvert ; moins quand le défenseur gêne.
+  window() {
+    return this.rules.duel ? 1 - DEFENDER.contestShrink * this.defender.contest(this.player) : 1;
+  }
+
+  shoot() {
+    const from = this.releasePoint();
+    const blocked = this.rules.duel && this.defender.canBlock(this.player);
+    const window = this.window();
+    const wobble = (1 - window) * DEFENDER.contestWobble;
+    const result = computeShot(from, this.charge, this.random, window * this.assist.windowScale, wobble);
+    Object.assign(this.ball, from, { vx: result.vx, vy: result.vy, vz: result.vz });
+    this.shot = {
+      points: shotPoints(this.player.x, this.player.z),
+      quality: result.quality,
+      scored: false,
+      done: false,
+      touched: false,
+      age: 0,
+      floorAge: null,
+    };
+    this.attempts++;
+    this.ballState = 'flight';
+    this.charge = null;
+    if (blocked) {
+      // Tir déjà joué : le ballon rabattu ne peut plus marquer.
+      this.shot.done = true;
+      Object.assign(this.ball, { vx: -this.ball.vx * 0.5, vy: 1.5, vz: Math.abs(this.ball.vz) * 0.5 + 1.5 });
+      this.defenseStop('block');
+    } else {
+      this.emit('shoot', { quality: result.quality });
+    }
+  }
+
+  stepFlight(dt, input) {
+    const shot = this.shot;
+    shot.age += dt;
+    for (const e of stepBall(this.ball, dt)) {
+      if (e.type === 'score') {
+        if (shot.scored || shot.done) continue;
+        shot.scored = true;
+        shot.done = true;
+        this.score += shot.points;
+        this.made++;
+        this.streak++;
+        if (this.rules.duel) this.restartIn = DEFENDER.resetDelay;
+        this.emit('score', { points: shot.points, swish: !shot.touched });
+        continue;
+      }
+      if (e.type === 'rim' || e.type === 'board') shot.touched = true;
+      if (e.type === 'floor') {
+        if (!shot.done) this.miss();
+        if (shot.floorAge === null) shot.floorAge = 0;
+      }
+      this.emit(e.type, { speed: e.speed });
+    }
+    if (shot.floorAge !== null) shot.floorAge += dt;
+    if (shot.age > RULES.maxFlight && !shot.done) this.miss(); // coincé sur la planche
+
+    if (this.rules.duel) return; // pas de rebond : la possession repart
+
+    const near =
+      Math.hypot(this.ball.x - this.player.x, this.ball.z - this.player.z) < PLAYER.pickupRadius &&
+      this.ball.y < PLAYER.pickupMaxHeight;
+    const returned = shot.floorAge !== null && shot.floorAge >= RULES.autoReturnDelay;
+    const canLeave = shot.done;
+    if (canLeave && (returned || (near && shot.age > 0.5) || input.recall || shot.age > RULES.maxFlight)) {
+      this.giveBall();
+    }
+  }
+
+  miss() {
+    this.shot.done = true;
+    this.streak = 0;
+    if (this.rules.duel) this.restartIn = DEFENDER.resetDelay;
+    this.emit('miss', { quality: this.shot.quality });
+  }
+
+  meter() {
+    if (this.charge === null || this.jumpShot) return null;
+    const half = perfectHalfWidth(hoopDistance(this.player.x, this.player.z)) * this.window() * this.assist.windowScale;
+    return { value: this.charge, sweet: SHOT.sweetSpot, half };
+  }
+}

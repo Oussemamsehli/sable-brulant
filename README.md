@@ -1,0 +1,51 @@
+# Sable Brûlant
+
+Basket de plage au coucher du soleil, dans le navigateur (Three.js + Vite).
+
+```bash
+npm install
+npm run dev     # http://localhost:5183
+npm test        # physique et règles
+```
+
+## Étapes
+
+1. Clavier/souris, dribble, tir au timing, physique, score, mode 60 s — **fait**
+2. 1 contre 1 avec un défenseur — **fait**
+3. Contrôle webcam (MediaPipe Pose, en local), calibration, mode debug — **codé, à essayer avec une vraie webcam**
+
+## Organisation
+
+| Fichier | Rôle |
+| --- | --- |
+| `src/config.js` | réglages de jeu |
+| `src/input.js` | clavier/souris vers intentions de jeu |
+| `src/game.js` | règles et état |
+| `src/defender.js` | IA du défenseur (réglages : `DEFENDER` dans `config.js`) |
+| `src/physics.js`, `src/shot.js` | ballon, arceau, planche, calcul du tir |
+| `src/scene.js`, `src/player.js` | rendu 3D |
+| `src/hud.js`, `src/audio.js` | interface et sons |
+
+## Duel
+
+60 secondes. Tu attaques, le défenseur défend : tes paniers (2 ou 3 points) contre
+ses arrêts (2 points par contre ou interception). Un tir raté ne rapporte rien à
+personne. La possession repart après chaque panier, tir ou arrêt.
+
+## Webcam
+
+Modèle à placer une fois dans `public/models/pose_landmarker_lite.task` (5,8 Mo) :
+
+```bash
+curl -fLo public/models/pose_landmarker_lite.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+```
+
+Gestes : main vers le bas = dribble, pas de côté = déplacement, mains au visage,
+courte pause, puis poussée vers le haut = tir ; un saut lâche aussi le ballon
+(timing de la jauge si les mains étaient levées, sinon tiré au sort) (baisser les bras annule). Avancer et reculer : clavier.
+`C` recalibre, `V` affiche le squelette et les seuils. Tous les seuils sont dans
+`src/gestures.config.js`.
+
+Vie privée : les images restent sur la machine. `@mediapipe/tasks-vision` est figé
+en 0.10.21 (des versions plus récentes envoient des statistiques d'usage à Google),
+et la politique de sécurité de la page interdit les connexions externes.

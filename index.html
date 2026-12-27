@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <!-- Aucune connexion vers l'extérieur : la webcam est traitée sur cette machine. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob:" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sable Brûlant — basket de plage</title>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" hidden>
+    <div class="panel" id="score-box"><small id="score-label">Score</small><b id="score">0</b><span id="streak"></span></div>
+    <div class="panel" id="rival-box" hidden><small>Défense</small><b id="rival">0</b></div>
+    <div id="danger" hidden><small>Ballon exposé !</small><i id="danger-fill"></i></div>
+    <div class="panel" id="timer-box"><small>Temps</small><b id="timer">60</b></div>
+    <div id="meter" hidden><div id="meter-fill"></div><div id="meter-zone"></div></div>
+    <div id="flash" role="status"></div>
+    <p id="help">ZQSD / flèches : bouger · Maj : sprint · F ou clic droit : dribbler · Espace ou clic gauche : maintenir puis relâcher pour tirer · R : ballon · Échap : menu · M : son</p>
+  </div>
+
+  <div id="menu" class="overlay">
+    <h1>Sable<br />Brûlant</h1>
+    <p class="tag">Basket de plage à l'heure dorée</p>
+    <div class="buttons">
+      <button data-mode="chrono">Défi 60 secondes</button>
+      <button data-mode="duel">Duel 1 contre 1</button>
+      <button data-mode="libre" class="alt">Entraînement libre</button>
+    </div>
+    <ul>
+      <li><kbd>ZQSD</kbd> ou flèches : se déplacer (<kbd>Maj</kbd> pour sprinter)</li>
+      <li><kbd>F</kbd> ou clic droit : dribbler sur place</li>
+      <li><kbd>Espace</kbd> ou clic gauche : maintenir, puis relâcher dans la zone claire</li>
+      <li><kbd>R</kbd> : récupérer le ballon · <kbd>Entrée</kbd> : lancer le défi</li>
+    </ul>
+    <div class="buttons small">
+      <button id="cam-toggle" class="alt">Activer la webcam</button>
+      <button id="cam-calibrate" class="alt" hidden>Recalibrer (C)</button>
+      <button id="cam-debug" class="alt" hidden>Debug (V)</button>
+    </div>
+    <p class="rules">Webcam : main vers le bas = dribble · pas de côté = déplacement · <b>saute pour tirer</b> (ou mains au visage, pause, poussée).<br />Avancer et reculer restent au clavier.</p>
+    <p class="rules">Duel : 60 s. Tes paniers contre ses arrêts (2 points par contre ou interception).<br />Démarque-toi avant de tirer, et ne laisse pas traîner le ballon.</p>
+    <p>Record défi : <b id="best">0</b> · Record duel : <b id="best-duel">0</b></p>
+  </div>
+
+  <div id="end" class="overlay" hidden>
+    <h2 id="end-title">Sirène !</h2>
+    <p class="final" id="end-score">0</p>
+    <p id="end-detail"></p>
+    <p class="tag" id="end-record"></p>
+    <div class="buttons">
+      <button id="replay">Rejouer (Entrée)</button>
+      <button data-menu class="alt">Menu</button>
+    </div>
+  </div>
+
+  <div id="countdown" hidden></div>
+
+  <div id="cam" hidden>
+    <canvas id="cam-view" width="480" height="360"></canvas>
+    <p id="cam-message" role="status"></p>
+    <i id="cam-progress"></i>
+    <button id="cam-quit" hidden>Continuer au clavier (Échap)</button>
+    <small>C : recalibrer · V : debug</small>
+  </div>
+  <p id="cam-error" role="alert" hidden></p>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
