@@ -1,5 +1,6 @@
 // Règles et état du jeu. Ne connaît ni le DOM ni Three.js : il reçoit des
 // "intentions" (déplacement, dribble, tir) et émet des événements.
+import { starsFor } from './career.js';
 import { BALL, COURT, DEFENDER, DRIBBLE, FLAME, HOOP, JUMP, MOVES, PLAYER, REBOUND, RULES, SHOT } from './config.js';
 import { Defender } from './defender.js';
 import { createBall, stepBall } from './physics.js';
@@ -25,6 +26,7 @@ export class Game {
     this.mode = 'menu'; // menu | libre | chrono | duel | fini
     this.lastMode = null; // mode de la partie en cours ou terminée
     this.rules = MODES.libre;
+    this.level = null; // niveau de carrière en cours
     this.resetRound();
   }
 
@@ -33,7 +35,10 @@ export class Game {
     this.made = 0;
     this.attempts = 0;
     this.streak = 0;
-    this.timeLeft = RULES.roundSeconds;
+    this.timeLeft = this.level?.seconds ?? RULES.roundSeconds;
+    this.bestStreak = 0;
+    this.spotIndex = 0; // positions réussies
+    this.defender.skill = this.level?.skill ?? 1;
     this.defenseScore = 0;
     this.flame = 0; // 0..1
     this.hand = 1; // 1 : main droite, -1 : main gauche
@@ -52,7 +57,24 @@ export class Game {
     this.giveBall();
   }
 
-  start(mode) {
+  // Position à rejoindre dans les défis « positions ».
+  get spot() {
+    const spots = this.level?.spots;
+    return spots ? spots[this.spotIndex % spots.length] : null;
+  }
+
+  // Valeur comparée aux objectifs du niveau.
+  get progress() {
+    const kind = this.level?.kind;
+    if (kind === 'spots') return this.spotIndex;
+    if (kind === 'streak') return this.bestStreak;
+    if (kind === 'duel') return this.score - this.defenseScore;
+    return this.score;
+  }
+
+  start(mode, level = null) {
+    if (level) mode = level.duel ? 'duel' : 'chrono';
+    this.level = level;
     this.mode = mode;
     this.lastMode = mode;
     this.rules = MODES[mode];
@@ -62,6 +84,7 @@ export class Game {
   toMenu() {
     this.mode = 'menu';
     this.rules = MODES.libre;
+    this.level = null;
     this.newPossession();
   }
 
@@ -90,6 +113,7 @@ export class Game {
     this.dribblePhase = 0;
     this.dribbling = false;
     this.shot = null;
+    if (this.spot) Object.assign(this.player, this.spot); // le jeu te place
     Object.assign(this.ball, { vx: 0, vy: 0, vz: 0 });
     this.placeHeldBall();
   }
@@ -186,7 +210,8 @@ export class Game {
       const pending = this.shot && !this.shot.done;
       if (!pending) {
         this.mode = 'fini';
-        this.emit('end');
+        const value = this.progress;
+        this.emit('end', { value, stars: this.level ? starsFor(this.level, value) : 0 });
       }
     }
   }
@@ -341,7 +366,7 @@ export class Game {
     if (input.shootCancel) this.charge = null;
 
     if (this.charge !== null) {
-      this.charge = Math.min(1, this.charge + dt / this.assist.chargeTime);
+      this.charge = Math.min(1, this.charge + dt / (this.assist.chargeTime * (this.level?.gauge ?? 1)));
       if (input.shootRelease || this.charge >= 1) {
         this.shoot();
         return;
@@ -399,6 +424,7 @@ export class Game {
       touched: false,
       loose: false,
       double: this.flame === 1,
+      from: { x: this.player.x, z: this.player.z },
       age: 0,
       floorAge: null,
     };
@@ -427,6 +453,10 @@ export class Game {
         this.score += points;
         this.made++;
         this.streak++;
+        this.bestStreak = Math.max(this.bestStreak, this.streak);
+        const spot = this.spot;
+        if (spot && Math.hypot(shot.from.x - spot.x, shot.from.z - spot.z) < 1.2) this.spotIndex++;
+        if (this.level?.bonus && this.timeLeft > 0) this.timeLeft += this.level.bonus;
         if (this.rules.duel) this.restartIn = DEFENDER.resetDelay;
         this.emit('score', { points, swish: !shot.touched, double: shot.double });
         // Un tir doublé consomme la jauge.

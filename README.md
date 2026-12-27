@@ -62,3 +62,9 @@ défenseur peut l'emporter du mauvais côté, sauf s'il vient de voir le même.
 Paniers (bonus sans toucher), défenseur trompé et rebonds la remplissent ; un tir
 raté la fait baisser, un contre ou une interception la vide. Pleine, le tir
 suivant compte double. Réglages : `FLAME` dans `config.js`.
+
+## Carrière
+
+Huit défis à débloquer, notés de une à trois étoiles (`src/career.js`). La
+progression est gardée dans le navigateur. À la webcam, un saut sur l'écran de
+fin lance la suite.

@@ -75,25 +75,36 @@ $('cam-quit').addEventListener('click', () => {
   webcam.toggle();
 });
 
-function start(mode) {
+let upcoming = null; // niveau suivant proposé
+let endedAt = 0;
+
+function start(mode, level = null) {
+  upcoming = null;
   sound.unlock();
   document.activeElement?.blur(); // Espace ne doit pas recliquer le bouton
   input.reset({ cancel: false });
   webcam.resetGestures();
   // Avec la webcam, le temps de retourner à sa place.
   countdown = webcam.state === 'off' ? 0 : GESTURES.startCountdown;
-  game.start(mode);
-  hud.showGame(mode);
+  game.start(mode, level);
+  hud.showGame(game);
 }
+
+// Entrée, ou un saut à la webcam : on enchaîne.
+const restart = () => start(game.lastMode, game.level);
+const proceed = () => (upcoming ? start(null, upcoming) : restart());
 
 function toMenu() {
   countdown = 0;
+  upcoming = null;
   game.toMenu();
   hud.showMenu();
 }
 
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => start(b.dataset.mode)));
-document.getElementById('replay').addEventListener('click', () => start(game.lastMode));
+$('replay').addEventListener('click', restart);
+$('next').addEventListener('click', proceed);
+$('career-open').addEventListener('click', () => hud.showCareer((level) => start(null, level)));
 document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', toMenu));
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
@@ -104,7 +115,8 @@ window.addEventListener('keydown', (e) => {
   }
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && (game.mode === 'menu' || game.mode === 'fini')) {
     e.preventDefault();
-    start(game.mode === 'fini' ? game.lastMode : 'chrono');
+    if (game.mode === 'fini') proceed();
+    else if ($('career').hidden) start('chrono');
   }
   if (e.code === 'KeyM') sound.muted = !sound.muted;
   if (e.code === 'KeyC') webcam.calibrate();
@@ -119,7 +131,11 @@ function step(intents) {
     sound.handle(e);
     hud.handle(e);
     if (e.type === 'score') netKick = 1;
-    if (e.type === 'end') hud.showEnd(game);
+    if (e.type === 'end') {
+      endedAt = performance.now();
+      if (game.level) upcoming = hud.showLevelEnd(game, e);
+      else hud.showEnd(game);
+    }
   }
 }
 
@@ -187,6 +203,8 @@ renderer.setAnimationLoop((now) => {
   accumulator = waiting ? 0 : accumulator + dt;
   if (waiting) game.charge = null; // pas de tir en suspens
   const fromWebcam = webcam.state === 'active' || webcam.intents.shootCancel ? webcam.read() : null;
+  // Loin du clavier : un saut lance la suite.
+  if (game.mode === 'fini' && fromWebcam?.jump && now - endedAt > 2500) proceed();
   const read = mergeIntents(input.read(), waiting ? null : fromWebcam);
   if (queued) {
     if (queued.shootStart) read.assist = queued.assist; // pas encore joué

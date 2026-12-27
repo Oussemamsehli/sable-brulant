@@ -185,3 +185,14 @@ kbd { padding: 1px 6px; background: rgba(18, 63, 82, 0.85); border: 1px solid va
 #flame-fill { display: block; height: 100%; width: 0; background: linear-gradient(to right, #ffd166, #ff6b4a); transition: width 0.25s; }
 #flame.full span { box-shadow: 0 0 14px 3px #ffb347; animation: blaze 0.5s ease-in-out infinite alternate; }
 @keyframes blaze { to { box-shadow: 0 0 24px 8px #ff6b4a; } }
+
+#goal { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 7px 16px; white-space: nowrap; font-weight: 800; background: rgba(18, 63, 82, 0.85); border: 2px solid var(--cream); border-radius: 20px; }
+#goal.done { border-color: #9dffd8; color: #9dffd8; }
+#danger { top: 62px; }
+#career h2 { font-size: clamp(34px, 7vh, 60px); }
+#levels { display: grid; grid-template-columns: repeat(2, minmax(220px, 320px)); gap: 14px; }
+button.level { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 10px 14px; text-align: left; }
+button.level small { font-weight: 400; font-size: 12px; }
+button.level i { font-style: normal; font-size: 18px; color: #d9480f; }
+button.level:disabled { opacity: 0.45; cursor: default; box-shadow: none; transform: none; }
+#end-score { letter-spacing: 0.08em; }

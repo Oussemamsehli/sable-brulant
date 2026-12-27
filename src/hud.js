@@ -1,5 +1,5 @@
 // Interface HTML : score, chrono, jauge de tir, messages, menus.
-import { RULES } from './config.js';
+import { UNITS, isUnlocked, LEVELS, loadProgress, nextLevel, saveStars } from './career.js';
 
 const BEST_KEYS = { chrono: 'sable-brulant.record', duel: 'sable-brulant.record.duel' };
 const $ = (id) => document.getElementById(id);
@@ -15,30 +15,66 @@ function readBest(key) {
 export class Hud {
   constructor() {
     this.best = { chrono: readBest(BEST_KEYS.chrono), duel: readBest(BEST_KEYS.duel) };
-    this.flashTimer = null;
+    this.progress = loadProgress(globalThis.localStorage);
     this.showMenu();
   }
 
   showMenu() {
     $('menu').hidden = false;
     $('end').hidden = true;
+    $('career').hidden = true;
     $('hud').hidden = true;
     $('best').textContent = this.best.chrono;
     $('best-duel').textContent = this.best.duel;
   }
 
-  showGame(mode) {
+  showCareer(onPick) {
+    $('menu').hidden = true;
+    $('career').hidden = false;
+    $('levels').replaceChildren(
+      ...LEVELS.map((level, index) => {
+        const button = document.createElement('button');
+        const open = isUnlocked(this.progress, index);
+        const got = this.progress[level.id] ?? 0;
+        button.className = 'level';
+        button.disabled = !open;
+        button.innerHTML = `<b>${index + 1}. ${level.name}</b><small>${open ? level.text : 'Réussis le niveau précédent'}</small><i>${'★'.repeat(got)}${'☆'.repeat(3 - got)}</i>`;
+        button.addEventListener('click', () => onPick(level));
+        return button;
+      }),
+    );
+  }
+
+  showGame(game) {
     $('menu').hidden = true;
     $('end').hidden = true;
+    $('career').hidden = true;
     $('hud').hidden = false;
-    $('timer-box').hidden = mode === 'libre';
-    $('rival-box').hidden = mode !== 'duel';
+    $('timer-box').hidden = !game.rules.timed;
+    $('rival-box').hidden = !game.rules.duel;
     $('danger').hidden = true;
-    $('score-label').textContent = mode === 'duel' ? 'Toi' : 'Score';
+    $('score-label').textContent = game.rules.duel ? 'Toi' : 'Score';
+    $('goal').hidden = !game.level;
     $('flash').textContent = '';
+    if (game.level) this.flash(game.level.name, 'good');
+  }
+
+  // Écran de fin d'un niveau ; renvoie le niveau suivant s'il est ouvert.
+  showLevelEnd(game, { value, stars }) {
+    const level = game.level;
+    this.progress = saveStars(this.progress, level, stars, globalThis.localStorage);
+    const next = this.progress[level.id] ? nextLevel(level) : null;
+    $('end').hidden = false;
+    $('end-title').textContent = stars ? (nextLevel(level) ? 'Niveau réussi !' : 'Champion de la plage !') : 'Raté…';
+    $('end-score').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    $('end-detail').textContent = `${value} ${UNITS[level.kind]} · objectif ${level.stars.join(' / ')}`;
+    $('end-record').textContent = next ? `À suivre : ${next.name}` : '';
+    $('next').hidden = !(stars && next);
+    return stars ? next : null;
   }
 
   showEnd(game) {
+    $('next').hidden = true;
     const mode = game.lastMode;
     const duel = mode === 'duel';
     const record = game.score > this.best[mode];
@@ -54,7 +90,7 @@ export class Hud {
     $('end').hidden = false;
     $('end-title').textContent = !duel ? 'Sirène !' : margin > 0 ? 'Victoire !' : margin < 0 ? 'Défaite' : 'Égalité';
     $('end-score').textContent = duel ? `${game.score} – ${game.defenseScore}` : game.score;
-    $('end-detail').textContent = `${game.made} / ${game.attempts} tirs réussis en ${RULES.roundSeconds} s`;
+    $('end-detail').textContent = `${game.made} / ${game.attempts} tirs réussis`;
     $('end-record').textContent = record ? 'Nouveau record !' : `Record : ${this.best[mode]}`;
   }
 
@@ -87,6 +123,12 @@ export class Hud {
     $('timer').classList.toggle('urgent', seconds <= 10);
 
     $('rival').textContent = game.defenseScore;
+    const level = game.level;
+    if (level) {
+      const target = level.stars.find((t) => game.progress < t) ?? level.stars[2];
+      $('goal').textContent = `${level.name} : ${game.progress} / ${target} ${UNITS[level.kind]}`;
+      $('goal').classList.toggle('done', game.progress >= level.stars[0]);
+    }
     $('flame-fill').style.width = `${game.flame * 100}%`;
     $('flame').classList.toggle('full', game.flame === 1);
     $('flame-label').textContent = game.flame === 1 ? 'En feu : points ×2' : 'Flamme';

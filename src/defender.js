@@ -6,6 +6,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export class Defender {
   constructor() {
+    this.skill = 1; // niveau de l'adversaire (vitesse, réflexes, vol)
     this.reset(D.attackerStart);
   }
 
@@ -37,7 +38,7 @@ export class Defender {
   // Position de l'attaquant telle que le défenseur la perçoit (en retard).
   seen(attacker) {
     this.history.push({ t: this.time, x: attacker.x, z: attacker.z });
-    while (this.history.length > 1 && this.history[1].t <= this.time - D.reaction) this.history.shift();
+    while (this.history.length > 1 && this.history[1].t <= this.time - D.reaction / this.skill) this.history.shift();
     return this.history[0];
   }
 
@@ -64,12 +65,12 @@ export class Defender {
     }
 
     const awake = this.time > D.wakeUp || attacker.speed > 0.3 || charging;
-    const closing = this.chargeTime > D.reaction;
+    const closing = this.chargeTime > D.reaction / this.skill;
     const gap = closing ? D.bodyDistance : D.gap - Math.min(D.creep, this.idle * D.creepRate);
     const toHoop = Math.hypot(seen.x, seen.z) || 1;
     const goalX = seen.x - (seen.x / toHoop) * gap;
     const goalZ = seen.z - (seen.z / toHoop) * gap;
-    const max = !awake ? 0 : closing ? D.closeoutSpeed / pace : D.speed;
+    const max = (!awake ? 0 : closing ? D.closeoutSpeed / pace : D.speed) * this.skill;
 
     // Au rebond il lâche le joueur et court au ballon, après un temps de réaction.
     this.looseTime = loose ? this.looseTime + dt : 0;
@@ -91,7 +92,7 @@ export class Defender {
     const dvx = wantX - this.vx;
     const dvz = wantZ - this.vz;
     const dv = Math.hypot(dvx, dvz);
-    const limit = D.acceleration * dt;
+    const limit = D.acceleration * this.skill * dt;
     const k = dv > limit ? limit / dv : 1;
     this.vx += dvx * k;
     this.vz += dvz * k;
@@ -133,7 +134,7 @@ export class Defender {
   watchBall(dt, ball, dribbling, charging) {
     const reach = Math.hypot(ball.x - this.x, ball.z - this.z);
     if (!charging && this.stun <= 0 && this.jumpT === null && this.time > D.wakeUp && reach < D.stealReach) {
-      this.exposure += (dt * (dribbling ? 1 : 0.5)) / D.stealTime;
+      this.exposure += (dt * (dribbling ? 1 : 0.5) * this.skill) / D.stealTime;
     } else {
       this.exposure = Math.max(0, this.exposure - dt * D.stealRecovery);
     }
