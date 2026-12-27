@@ -1,6 +1,6 @@
 // IA du défenseur : il se place entre l'attaquant et le panier, avec un temps
 // de retard, saute sur les tirs et pique le ballon s'il reste exposé.
-import { COURT, DEFENDER as D, MOVES } from './config.js';
+import { COURT, DEFENDER as D, MOVES, REBOUND } from './config.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -19,6 +19,7 @@ export class Defender {
     this.jumped = false;
     this.exposure = 0; // 0..1, à 1 le ballon est pris
     this.stun = 0; // trompé par un geste technique
+    this.looseTime = 0; // depuis que le ballon est à prendre
   }
 
   /** Il part dans la direction (x, z) et met un instant à se reprendre. */
@@ -44,7 +45,7 @@ export class Defender {
    * attacker : {x, z, speed} ; charging : l'attaquant arme un tir.
    * pace : lenteur de sa jauge (1 au clavier), pour sauter au bon moment.
    */
-  step(dt, attacker, charging, pace = 1) {
+  step(dt, attacker, charging, pace = 1, loose = null) {
     this.time += dt;
     this.chargeTime = charging ? this.chargeTime + dt / pace : 0;
     if (!charging) this.jumped = false;
@@ -70,12 +71,15 @@ export class Defender {
     const goalZ = seen.z - (seen.z / toHoop) * gap;
     const max = !awake ? 0 : closing ? D.closeoutSpeed / pace : D.speed;
 
-    let wantX = (goalX - this.x) * 5;
-    let wantZ = (goalZ - this.z) * 5;
+    // Au rebond il lâche le joueur et court au ballon, après un temps de réaction.
+    this.looseTime = loose ? this.looseTime + dt : 0;
+    const top = !loose ? max : this.looseTime > REBOUND.delay ? REBOUND.speed : 0;
+    let wantX = ((loose ? loose.x : goalX) - this.x) * 5;
+    let wantZ = ((loose ? loose.z : goalZ) - this.z) * 5;
     const want = Math.hypot(wantX, wantZ);
-    if (want > max) {
-      wantX *= max / want;
-      wantZ *= max / want;
+    if (want > top) {
+      wantX *= top / want;
+      wantZ *= top / want;
     }
     // Inertie : un changement de direction le prend à contre-pied.
     if (this.stun > 0) {

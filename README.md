@@ -29,15 +29,16 @@ npm test        # physique et règles
 ## Duel
 
 60 secondes. Tu attaques, le défenseur défend : tes paniers (2 ou 3 points) contre
-ses arrêts (2 points par contre ou interception). Un tir raté ne rapporte rien à
-personne. La possession repart après chaque panier, tir ou arrêt.
+ses arrêts (2 points par contre ou interception). Un tir raté se dispute au rebond : si tu
+l'attrapes, tu gardes la possession ; si c'est lui, elle repart, sans points. À la
+webcam, sauter te projette vers le ballon.
 
 ## Webcam
 
 Modèle à placer une fois dans `public/models/pose_landmarker_lite.task` (5,8 Mo) :
 
 ```bash
-curl -fLo public/models/pose_landmarker_lite.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+curl -fL --create-dirs -o public/models/pose_landmarker_lite.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
 ```
 
 Gestes : main vers le bas = dribble, pas de côté = déplacement, mains au visage,

@@ -108,3 +108,16 @@ export const MOVES = {
   stun: 0.45, // temps pendant lequel il est emporté du mauvais côté
   shove: 2.2, // sa vitesse dans ce mauvais sens
 };
+
+// Rebond en duel
+export const REBOUND = {
+  missBelow: 2.7, // le tir est raté quand il redescend sous cette hauteur
+  grabRadius: 0.85,
+  grabHeight: 2.0, // à ajouter à la hauteur de ton saut
+  delay: 0.3, // temps avant que le défenseur réagisse
+  speed: 3.3, // moins que ton sprint
+  defenderRadius: 0.75,
+  defenderHeight: 2.1,
+  timeout: 4, // ballon que personne ne prend
+  lunge: 4.5, // à la webcam, un saut te projette vers le ballon (m/s)
+};

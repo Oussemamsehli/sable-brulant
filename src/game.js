@@ -1,6 +1,6 @@
 // Règles et état du jeu. Ne connaît ni le DOM ni Three.js : il reçoit des
 // "intentions" (déplacement, dribble, tir) et émet des événements.
-import { BALL, COURT, DEFENDER, DRIBBLE, JUMP, MOVES, PLAYER, RULES, SHOT } from './config.js';
+import { BALL, COURT, DEFENDER, DRIBBLE, HOOP, JUMP, MOVES, PLAYER, REBOUND, RULES, SHOT } from './config.js';
 import { Defender } from './defender.js';
 import { createBall, stepBall } from './physics.js';
 import { computeShot, hoopDistance, perfectHalfWidth, shotPoints } from './shot.js';
@@ -186,6 +186,8 @@ export class Game {
   movePlayer(dt, input) {
     const p = this.player;
     let { moveX = 0, moveZ = 0 } = input;
+    // Sauter pour le rebond rapproche du ballon (la webcam ne permet pas d'avancer).
+    const lunging = this.loose && this.jumpT !== null && input.lunge !== false;
     const len = Math.hypot(moveX, moveZ);
     if (len > 1) {
       moveX /= len;
@@ -202,19 +204,34 @@ export class Game {
       p.x *= COURT.minHoopDistance / d;
       p.z *= COURT.minHoopDistance / d;
     }
+    if (lunging) {
+      const dx = this.ball.x - p.x;
+      const dz = this.ball.z - p.z;
+      const gap = Math.hypot(dx, dz);
+      const reach = Math.min(gap, REBOUND.lunge * dt);
+      if (gap > 0) {
+        p.x = clamp(p.x + (dx / gap) * reach, -COURT.halfWidth, COURT.halfWidth);
+        p.z = clamp(p.z + (dz / gap) * reach, COURT.minZ, COURT.maxZ);
+      }
+    }
     p.speed = Math.hypot(p.x - x0, p.z - z0) / dt;
     p.walk += p.speed * dt;
+  }
+
+  // Ballon raté que les deux peuvent aller chercher.
+  get loose() {
+    return this.ballState === 'flight' && this.shot.loose;
   }
 
   stepDefender(dt) {
     const d = this.defender;
     const p = this.player;
-    d.step(dt, p, this.charge !== null, this.assist.chargeTime / SHOT.chargeTime);
+    d.step(dt, p, this.charge !== null, this.assist.chargeTime / SHOT.chargeTime, this.loose ? this.ball : null);
     // Le défenseur tient sa position : c'est l'attaquant qui est repoussé.
     const dx = p.x - d.x;
     const dz = p.z - d.z;
     const gap = Math.hypot(dx, dz);
-    if (gap > 0 && gap < DEFENDER.bodyDistance) {
+    if (!this.loose && gap > 0 && gap < DEFENDER.bodyDistance) {
       p.x = clamp(d.x + (dx / gap) * DEFENDER.bodyDistance, -COURT.halfWidth, COURT.halfWidth);
       p.z = clamp(d.z + (dz / gap) * DEFENDER.bodyDistance, COURT.minZ, COURT.maxZ);
     }
@@ -370,6 +387,7 @@ export class Game {
       scored: false,
       done: false,
       touched: false,
+      loose: false,
       age: 0,
       floorAge: null,
     };
@@ -408,10 +426,15 @@ export class Game {
       }
       this.emit(e.type, { speed: e.speed });
     }
+    // Raté dès que le ballon redescend nettement sous l'arceau.
+    if (!shot.done && this.ball.vy < 0 && this.ball.y < REBOUND.missBelow) this.miss();
     if (shot.floorAge !== null) shot.floorAge += dt;
     if (shot.age > RULES.maxFlight && !shot.done) this.miss(); // coincé sur la planche
 
-    if (this.rules.duel) return; // pas de rebond : la possession repart
+    if (this.rules.duel) {
+      if (shot.loose) this.contestRebound();
+      return;
+    }
 
     const near =
       Math.hypot(this.ball.x - this.player.x, this.ball.z - this.player.z) < PLAYER.pickupRadius &&
@@ -423,10 +446,39 @@ export class Game {
     }
   }
 
+  contestRebound() {
+    const { ball, player, defender } = this;
+    if (this.shot.age < 0.5 || this.timeLeft === 0) return;
+    // Passé derrière la planche, le ballon est hors jeu : on ne fait pas attendre.
+    if (ball.z < HOOP.boardZ - 0.3 && ball.y < 1.5) {
+      this.shot.loose = false;
+      this.restartIn = 1;
+      this.emit('out');
+      return;
+    }
+    const reach = (actor) => Math.hypot(ball.x - actor.x, ball.z - actor.z);
+    if (reach(player) < REBOUND.grabRadius && ball.y < REBOUND.grabHeight + this.jumpHeight) {
+      this.restartIn = null;
+      defender.stun = MOVES.stun; // un instant avant qu'il se replace
+      defender.exposure = 0;
+      this.giveBall();
+      this.emit('rebound');
+    } else if (defender.looseTime > REBOUND.delay && reach(defender) < REBOUND.defenderRadius && ball.y < REBOUND.defenderHeight) {
+      this.shot.loose = false;
+      this.ballState = 'stolen';
+      this.restartIn = DEFENDER.resetDelay;
+      this.placeStolenBall();
+      this.emit('lost');
+    }
+  }
+
   miss() {
     this.shot.done = true;
     this.streak = 0;
-    if (this.rules.duel) this.restartIn = DEFENDER.resetDelay;
+    if (this.rules.duel) {
+      this.shot.loose = true;
+      this.restartIn = REBOUND.timeout;
+    }
     this.emit('miss', { quality: this.shot.quality });
   }
 

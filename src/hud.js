@@ -67,6 +67,9 @@ export class Hud {
   }
 
   handle(e) {
+    if (e.type === 'rebound') this.flash('Rebond !', 'good');
+    if (e.type === 'out') this.flash('Ballon sorti', 'bad');
+    if (e.type === 'lost') this.flash('Rebond défensif', 'bad');
     if (e.type === 'fool') this.flash('Il a mordu !', 'good');
     if (e.type === 'block') this.flash('CONTRÉ !', 'bad');
     if (e.type === 'steal') this.flash('Intercepté !', 'bad');
