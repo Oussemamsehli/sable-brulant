@@ -49,12 +49,14 @@ export function createPlayer({ jersey = '#ff6b4a', shorts = '#123f52', skin = '#
     lower: limb(0.047, skinM, root),
     hand: part(new THREE.SphereGeometry(0.058, 10, 8), skinM, root),
     shoulder: new THREE.Vector3(side * 0.25, 1.42, 0),
+    target: new THREE.Vector3(),
   }));
   const legs = [-1, 1].map((side) => ({
     side,
     thigh: limb(0.085, shortsM, root),
     shin: limb(0.06, skinM, root),
     shoe: part(new THREE.BoxGeometry(0.13, 0.09, 0.26), cream, root),
+    target: new THREE.Vector3(),
   }));
 
   const hand = new THREE.Vector3();
@@ -84,6 +86,7 @@ export function createPlayer({ jersey = '#ff6b4a', shorts = '#123f52', skin = '#
       foot.set(leg.side * (0.17 + stance * 0.13), 0.08 + Math.max(0, swing) * 0.14, swing * 0.28);
       knee.addVectors(hip, foot).multiplyScalar(0.5);
       knee.z += 0.08;
+      leg.target.copy(foot);
       leg.thigh(hip, knee);
       leg.shin(knee, foot);
       leg.shoe.position.set(foot.x, foot.y - 0.02, foot.z + 0.05);
@@ -94,6 +97,7 @@ export function createPlayer({ jersey = '#ff6b4a', shorts = '#123f52', skin = '#
       const isRight = arm.side < 0;
       const swing = Math.sin(walk * 4.2 + (isRight ? 0 : Math.PI)) * moving;
       pose.hands(arm.side, local, swing, hand);
+      arm.target.copy(hand);
       elbow.addVectors(arm.shoulder, hand).multiplyScalar(0.5);
       elbow.x += arm.side * 0.1;
       elbow.y -= 0.08;
@@ -103,7 +107,13 @@ export function createPlayer({ jersey = '#ff6b4a', shorts = '#123f52', skin = '#
     }
   }
 
-  return { root, update };
+  // Cibles des mains et des pieds, reprises par le personnage articulé.
+  const targets = {
+    arms: arms.map((a) => ({ side: a.side, hand: a.target })),
+    legs: legs.map((l) => ({ side: l.side, foot: l.target })),
+  };
+
+  return { root, update, targets };
 }
 
 export function attackerPose(game) {

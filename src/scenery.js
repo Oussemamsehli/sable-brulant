@@ -1,6 +1,7 @@
 // Vie du décor : tribunes et public, guirlandes, oiseaux, voilier, phare.
 // Tout est généré par le code.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 function seeded(seed) {
   return () => {
@@ -11,7 +12,28 @@ function seeded(seed) {
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
 
-// Public en instances : un seul dessin pour tous les corps, un pour les têtes.
+// Public en instances : un dessin par partie du corps (maillot, peau, jambes,
+// cheveux, bras), partagé par tous les spectateurs assis.
+function spectatorParts() {
+  const at = (geometry, x, y, z, rx = 0) => geometry.rotateX(rx).translate(x, y, z);
+  const limb = (r, length) => new THREE.CapsuleGeometry(r, length, 2, 6);
+  const pair = (make) => mergeGeometries([make(-1), make(1)]);
+  // Origine : sur le banc, au milieu du bassin ; le spectateur regarde vers +z.
+  const torso = new THREE.CylinderGeometry(0.15, 0.11, 0.42, 10).scale(1, 1, 0.65);
+  return {
+    shirt: mergeGeometries([at(torso, 0, 0.27, 0), at(new THREE.SphereGeometry(0.15, 10, 6).scale(1, 0.45, 0.65), 0, 0.47, 0)]),
+    skin: mergeGeometries([
+      at(new THREE.SphereGeometry(0.1, 12, 10).scale(0.9, 1.12, 0.95), 0, 0.66, 0),
+      at(new THREE.CylinderGeometry(0.038, 0.045, 0.09, 8), 0, 0.53, 0),
+      pair((s) => at(limb(0.042, 0.24), s * 0.08, -0.11, 0.29)),
+    ]),
+    legs: pair((s) => at(limb(0.066, 0.2), s * 0.08, 0.05, 0.13, Math.PI / 2)),
+    hair: at(new THREE.SphereGeometry(0.104, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 0.685, -0.012, -0.35),
+    // Bras seul, pivot à l'épaule, pendant vers le bas.
+    arm: mergeGeometries([at(limb(0.042, 0.15), 0, -0.1, 0), at(limb(0.034, 0.15), 0, -0.26, 0.05, -0.55), at(new THREE.SphereGeometry(0.04, 6, 5), 0, -0.37, 0.12)]),
+  };
+}
+
 function createCrowd(group) {
   const rand = seeded(31);
   const seats = [];
@@ -24,33 +46,53 @@ function createCrowd(group) {
       bench.receiveShadow = true;
       group.add(bench);
       for (let x = 2.9; x < 8; x += 0.55) {
-        if (rand() < 0.82) seats.push({ x: side * (x + rand() * 0.15), y, z, phase: rand() * 6.28 });
+        if (rand() < 0.82) seats.push({ x: side * (x + rand() * 0.15), y, z, phase: rand() * 6.28, size: 0.92 + rand() * 0.16 });
       }
     }
   }
-  const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.16, 0.28, 3, 8), mat('#ffffff'), seats.length);
-  const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 10, 8), mat('#ffffff'), seats.length);
+  const parts = spectatorParts();
+  const meshes = Object.fromEntries(
+    Object.entries(parts).map(([name, geometry]) => [
+      name,
+      new THREE.InstancedMesh(geometry, mat('#ffffff'), name === 'arm' ? seats.length * 2 : seats.length),
+    ]),
+  );
   const shirts = ['#ff6b4a', '#2fb6b0', '#ffd166', '#7b5cff', '#ffe9c4', '#e8437a', '#3a86c8'];
   const skins = ['#e0ac7e', '#b9774f', '#8d5a3b', '#6b4028', '#f1c8a0'];
+  const trousers = ['#2b3a55', '#4a3b35', '#1f4f5c', '#d8c3a0'];
+  const hairs = ['#1c1411', '#4a2e1c', '#8a5a2b', '#d9a441', '#6e6a66'];
   const color = new THREE.Color();
+  const any = (list) => list[Math.floor(rand() * list.length)];
   seats.forEach((_, i) => {
-    bodies.setColorAt(i, color.set(shirts[Math.floor(rand() * shirts.length)]));
-    heads.setColorAt(i, color.set(skins[Math.floor(rand() * skins.length)]));
+    const shirt = any(shirts);
+    meshes.shirt.setColorAt(i, color.set(shirt));
+    meshes.skin.setColorAt(i, color.set(any(skins)));
+    meshes.legs.setColorAt(i, color.set(any(trousers)));
+    meshes.hair.setColorAt(i, color.set(any(hairs)));
+    meshes.arm.setColorAt(i * 2, color.set(shirt));
+    meshes.arm.setColorAt(i * 2 + 1, color);
   });
-  group.add(bodies, heads);
-  const dummy = new THREE.Object3D();
+  group.add(...Object.values(meshes));
+  const body = new THREE.Object3D();
+  const arm = new THREE.Object3D();
+  const matrix = new THREE.Matrix4();
   return (t, excitement) => {
     seats.forEach((s, i) => {
       const hop = Math.max(0, Math.sin(t * 11 + s.phase)) * 0.28 * excitement;
-      const sway = Math.sin(t * 1.6 + s.phase) * 0.015;
-      dummy.position.set(s.x + sway, s.y + 0.3 + hop, s.z);
-      dummy.updateMatrix();
-      bodies.setMatrixAt(i, dummy.matrix);
-      dummy.position.y += 0.42;
-      dummy.updateMatrix();
-      heads.setMatrixAt(i, dummy.matrix);
+      body.position.set(s.x + Math.sin(t * 1.6 + s.phase) * 0.015, s.y + 0.06 + hop, s.z);
+      body.rotation.set(0, Math.sin(s.phase) * 0.25, Math.sin(t * 1.3 + s.phase) * 0.03);
+      body.scale.setScalar(s.size);
+      body.updateMatrix();
+      for (const name of ['shirt', 'skin', 'legs', 'hair']) meshes[name].setMatrixAt(i, body.matrix);
+      for (const side of [-1, 1]) {
+        // Les bras se lèvent quand le public s'enflamme.
+        arm.position.set(side * 0.18, 0.45, 0);
+        arm.rotation.set(-0.25 - excitement * 0.5, 0, side * (0.1 + excitement * (2.5 + 0.3 * Math.sin(t * 9 + s.phase))));
+        arm.updateMatrix();
+        meshes.arm.setMatrixAt(i * 2 + (side + 1) / 2, matrix.multiplyMatrices(body.matrix, arm.matrix));
+      }
     });
-    bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
+    for (const mesh of Object.values(meshes)) mesh.instanceMatrix.needsUpdate = true;
   };
 }
 

@@ -74,3 +74,10 @@ fin lance la suite.
 Halo lumineux, public, guirlandes, oiseaux, voilier, phare, confettis, flammes et
 poussière de sable, tout généré par le code. `G` coupe les effets coûteux ; le
 jeu le fait seul si l'affichage reste lent.
+
+## Personnages
+
+Joueur et adversaire : modèles « Universal Base Characters » de
+[Quaternius](https://quaternius.com) (CC0, voir `public/characters/LICENSE.txt`),
+allégés par `scripts/prepare-characters.py`. `?perso=capsules` revient aux
+anciens personnages.
