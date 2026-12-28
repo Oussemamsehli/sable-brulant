@@ -2,12 +2,20 @@
 // régler et vérifier la validation des exercices. Ouvrir /record.html.
 import { GESTURES } from '../gestures.config.js';
 import { drawOverlay } from '../webcam/overlay.js';
+import { createCamera } from '../webcam/camera.js';
 import { createWorkerCamera } from '../webcam/worker-camera.js';
 import { BEAT, PREPARE, TAKES } from './takes.js';
 
 const $ = (id) => document.getElementById(id);
 const round = (points) => points?.map((p) => [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4), +(p.visibility ?? 1).toFixed(2)]) ?? null;
 
+// Mêmes variantes que le jeu : ?delegate=gpu ou ?pose=main.
+const query = new URLSearchParams(location.search);
+const openPose = () =>
+  query.get('pose') === 'main'
+    ? createCamera()
+    : createWorkerCamera({ fps: GESTURES.tracking.detectFps, delegate: query.get('delegate') === 'gpu' ? 'GPU' : 'CPU' });
+const arrivals = [];
 let camera = null;
 let audio = null;
 let index = 0;
@@ -66,10 +74,13 @@ function tick(now) {
     return;
   }
   if (landmarks !== undefined) {
+    arrivals.push(now);
+    while (now - arrivals[0] > 2000) arrivals.shift();
+    $('rate').textContent = `${Math.round(arrivals.length / 2)} analyses/s`;
     drawOverlay($('view'), { video: camera.video, landmarks, detector: null, debug: false, config: GESTURES });
     if (state === 'record') {
       const aspect = camera.video.videoWidth / camera.video.videoHeight;
-      frames.push({ t: +((camera.frameTime - since) / 1000).toFixed(3), aspect: +aspect.toFixed(3), points: round(landmarks), world: round(camera.world) });
+      frames.push({ t: +(((camera.async ? camera.frameTime : now) - since) / 1000).toFixed(3), aspect: +aspect.toFixed(3), points: round(landmarks), world: round(camera.world) });
     }
   }
   const elapsed = (now - since) / 1000;
@@ -105,7 +116,7 @@ $('start').addEventListener('click', async () => {
   if (!camera) {
     $('status').textContent = 'Ouverture de la webcam…';
     try {
-      camera = await createWorkerCamera({ fps: GESTURES.tracking.detectFps });
+      camera = await openPose();
     } catch (error) {
       $('status').textContent = error.message;
       return;

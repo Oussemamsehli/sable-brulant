@@ -30,7 +30,7 @@ for (const query of (process.env.QUERIES ?? ',?pose=main').split(',')) {
   let stats = await page.$eval('#cam-stats', (el) => el.textContent);
   await page.keyboard.press('g');
   await sleep(7000);
-  stats += '\n    réduits : ' + (await page.$eval('#cam-stats', (el) => el.textContent));
+  stats += '\n    après G : ' + (await page.$eval('#cam-stats', (el) => el.textContent));
   const bitmap = await page.evaluate(async () => {
     const v = document.createElement('video');
     v.muted = true;

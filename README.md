@@ -79,7 +79,8 @@ jeu le fait seul si l'affichage reste lent.
 
 La détection de pose tourne dans un Web Worker (`?pose=main` revient à l'ancien
 chemin, `?delegate=gpu` essaie la puce graphique). En mode debug (`V`), le
-panneau affiche la cadence d'analyse et la fluidité.
+panneau affiche la cadence d'analyse et la fluidité. L'enregistreur accepte les
+mêmes options d'adresse.
 
 - `src/fitness/` : signaux, exercices, comptage des répétitions (seuils dans
   `src/fitness.config.js`). Pas encore branché au jeu.

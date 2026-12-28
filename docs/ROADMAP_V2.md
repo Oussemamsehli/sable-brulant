@@ -239,14 +239,28 @@ Acceptation : pour chaque exercice retenu, sur des enregistrements qui n'ont pas
 
 | Étape | État |
 | --- | --- |
-| 1a worker | codé ; critère **non vérifié** sur un Firefox normal |
+| 1a worker | **non concluant** : critère non vérifié sur un Firefox normal |
 | 1b enregistreur | prêt (`/record.html`) ; aucune prise réelle |
-| 1c validation | 4 exercices testés sur squelettes synthétiques seulement ; coups et rotations provisoires |
+| 1c validation | 4 exercices et leurs fiches, testés sur squelettes synthétiques seulement ; coups et rotations provisoires |
 
-Mesures sans écran, machine chargée par d'autres programmes, donc très variables
-(image p95 effets complets) : fil principal 100 ms ; worker GPU 83–84 ms ;
-worker CPU 50–84 ms. Analyse 4 à 18/s. Le worker CPU est le choix par défaut.
-Le blocage des connexions externes s'applique aussi dans le worker (vérifié).
+Restent à coder dans la Phase 1 : inclinaison latérale et maintien d'une position
+(liste des mouvements du cahier des charges).
+
+Mesures sans écran, sur une machine chargée de façon variable (image p95 /
+analyses par seconde, effets complets ou réduits) :
+
+| Chemin | image p95 | analyses/s |
+| --- | --- | --- |
+| Fil principal | 50–100 ms | 6–18 |
+| Worker GPU | 83–84 ms | 4–7 |
+| Worker CPU | 33–84 ms | 5–11 |
+
+Le worker CPU n'atteint pas 15 analyses/s et, dans un passage à faible charge, le
+fil principal en faisait 15–18. **Le choix du worker CPU par défaut est
+provisoire** : une cadence basse dégrade aussi les gestes du basket, dont les
+seuils sont des vitesses. Décision après relevé sur le Firefox habituel.
+Version construite (`vite preview`) essayée : le worker démarre.
+Connexions externes bloquées aussi dans le worker (vérifié).
 Mémoire sur 20 activations puis repos : +110 Mo avec le worker CPU, +234 Mo
 avant ; pas encore plate.
 

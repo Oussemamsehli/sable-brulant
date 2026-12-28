@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DEFINITIONS } from '../src/data/exercise-definitions.js';
+import { EXERCISES } from '../src/fitness/exercises.js';
 import { RepValidator } from '../src/fitness/validator.js';
 import { arms, count, cycle, mix, play, pose, rest } from '../test-support/fitness.js';
 
@@ -70,7 +72,7 @@ test('gestes du quotidien : aucune répétition', () => {
   const walk = pose({ left: { angle: 25 }, right: { angle: 5 } });
   const scratch = pose({ right: { angle: 160, reach: 0.5 } });
   const segments = [...cycle(rest, drink, 3), ...cycle(rest, walk, 5, 0.3), ...cycle(rest, scratch, 3)];
-  for (const id of ['overhead-raises', 'arm-jacks', 'torso-twists']) assert.equal(count(play(id, segments), 'rep'), 0, id);
+  for (const id of ['overhead-raises', 'arm-jacks', 'punches', 'torso-twists']) assert.equal(count(play(id, segments), 'rep'), 0, id);
 });
 
 test('lever ou écarter les bras tendus ne compte pas comme un coup de poing', () => {
@@ -80,4 +82,12 @@ test('lever ou écarter les bras tendus ne compte pas comme un coup de poing', (
 
 test('exercice inconnu', () => {
   assert.throws(() => new RepValidator('pompes'), /inconnu/);
+});
+
+test('chaque exercice a une fiche complète', () => {
+  assert.deepEqual(DEFINITIONS.map((d) => d.id), Object.keys(EXERCISES));
+  for (const d of DEFINITIONS) {
+    for (const key of ['name', 'description', 'difficulty']) assert.ok(d[key], `${d.id}.${key}`);
+    assert.ok(d.goal.reps > 0 && d.instructions.length && d.safety.length, d.id);
+  }
 });
