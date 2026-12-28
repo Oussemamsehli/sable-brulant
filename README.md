@@ -95,3 +95,9 @@ Joueur et adversaire : modèles « Universal Base Characters » de
 [Quaternius](https://quaternius.com) (CC0, voir `public/characters/LICENSE.txt`),
 allégés par `scripts/prepare-characters.py`. `?perso=capsules` revient aux
 anciens personnages.
+
+## Concours à 3 points
+
+75 secondes, 5 positions autour de l'arc, 5 ballons par position : 1 point par
+panier, le dernier ballon (doré) en vaut 2, soit 30 au maximum. Le jeu te place,
+il ne reste qu'à tirer (clavier, souris ou saut devant la webcam).

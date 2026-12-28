@@ -1,7 +1,8 @@
 // Interface HTML : score, chrono, jauge de tir, messages, menus.
+import { CONTEST } from './config.js';
 import { UNITS, isUnlocked, LEVELS, loadProgress, nextLevel, saveStars } from './career.js';
 
-const BEST_KEYS = { chrono: 'sable-brulant.record', duel: 'sable-brulant.record.duel' };
+const BEST_KEYS = { chrono: 'sable-brulant.record', duel: 'sable-brulant.record.duel', concours: 'sable-brulant.record.concours' };
 const $ = (id) => document.getElementById(id);
 
 function readBest(key) {
@@ -14,7 +15,7 @@ function readBest(key) {
 
 export class Hud {
   constructor() {
-    this.best = { chrono: readBest(BEST_KEYS.chrono), duel: readBest(BEST_KEYS.duel) };
+    this.best = Object.fromEntries(Object.entries(BEST_KEYS).map(([mode, key]) => [mode, readBest(key)]));
     this.progress = loadProgress(globalThis.localStorage);
     this.showMenu();
   }
@@ -26,6 +27,7 @@ export class Hud {
     $('hud').hidden = true;
     $('best').textContent = this.best.chrono;
     $('best-duel').textContent = this.best.duel;
+    $('best-contest').textContent = this.best.concours;
   }
 
   showCareer(onPick) {
@@ -54,7 +56,9 @@ export class Hud {
     $('rival-box').hidden = !game.rules.duel;
     $('danger').hidden = true;
     $('score-label').textContent = game.rules.duel ? 'Toi' : 'Score';
-    $('goal').hidden = !game.level;
+    $('goal').hidden = !(game.level || game.rules.contest);
+    $('goal').classList.remove('done');
+    $('flame').hidden = Boolean(game.rules.contest);
     $('flash').textContent = '';
     if (game.level) this.flash(game.level.name, 'good');
   }
@@ -88,8 +92,10 @@ export class Hud {
     }
     const margin = game.score - game.defenseScore;
     $('end').hidden = false;
-    $('end-title').textContent = !duel ? 'Sirène !' : margin > 0 ? 'Victoire !' : margin < 0 ? 'Défaite' : 'Égalité';
+    $('end-title').textContent = !duel ? (mode === 'concours' ? 'Concours terminé !' : 'Sirène !') : margin > 0 ? 'Victoire !' : margin < 0 ? 'Défaite' : 'Égalité';
     $('end-score').textContent = duel ? `${game.score} – ${game.defenseScore}` : game.score;
+    const most = CONTEST.spots.length * (CONTEST.ballsPerSpot - 1 + CONTEST.moneyPoints);
+    if (mode === 'concours') $('end-score').textContent = `${game.score} / ${most}`;
     $('end-detail').textContent = `${game.made} / ${game.attempts} tirs réussis`;
     $('end-record').textContent = record ? 'Nouveau record !' : `Record : ${this.best[mode]}`;
   }
@@ -110,7 +116,11 @@ export class Hud {
     if (e.type === 'fool') this.flash('Il a mordu !', 'good');
     if (e.type === 'block') this.flash('CONTRÉ !', 'bad');
     if (e.type === 'steal') this.flash('Intercepté !', 'bad');
-    if (e.type === 'score') this.flash(`${e.double ? 'EN FEU ! ' : e.swish ? 'SWISH ! ' : 'PANIER ! '}+${e.points}`, 'good');
+    if (e.type === 'score') {
+      const call = e.double ? 'EN FEU ! ' : e.money ? 'BALLON DORÉ ! ' : e.swish ? 'SWISH ! ' : 'PANIER ! ';
+      this.flash(`${call}+${e.points}`, 'good');
+    }
+    if (e.type === 'spot') this.flash(`Position ${e.number} / ${CONTEST.spots.length}`);
     if (e.type === 'miss') this.flash(e.quality === 'parfait' ? 'Raté' : `Raté — ${e.quality}`, 'bad');
     if (e.type === 'shoot' && e.quality === 'parfait') this.flash('Timing parfait', 'good');
   }
@@ -123,6 +133,11 @@ export class Hud {
     $('timer').classList.toggle('urgent', seconds <= 10);
 
     $('rival').textContent = game.defenseScore;
+    if (game.rules.contest) {
+      const thrown = game.ballState === 'flight' ? game.attempts - 1 : game.attempts;
+      const ballNumber = (thrown % CONTEST.ballsPerSpot) + 1;
+      $('goal').textContent = `Position ${game.spotIndex + 1} / ${CONTEST.spots.length} · Ballon ${ballNumber} / ${CONTEST.ballsPerSpot}${game.moneyBall ? ' · DORÉ ×2' : ''}`;
+    }
     const level = game.level;
     if (level) {
       const target = level.stars.find((t) => game.progress < t) ?? level.stars[2];

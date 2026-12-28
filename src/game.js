@@ -1,7 +1,7 @@
 // Règles et état du jeu. Ne connaît ni le DOM ni Three.js : il reçoit des
 // "intentions" (déplacement, dribble, tir) et émet des événements.
 import { starsFor } from './career.js';
-import { BALL, COURT, DEFENDER, DRIBBLE, FLAME, HOOP, JUMP, MOVES, PLAYER, REBOUND, RULES, SHOT } from './config.js';
+import { BALL, CONTEST, COURT, DEFENDER, DRIBBLE, FLAME, HOOP, JUMP, MOVES, PLAYER, REBOUND, RULES, SHOT } from './config.js';
 import { Defender } from './defender.js';
 import { createBall, stepBall } from './physics.js';
 import { computeShot, hoopDistance, perfectHalfWidth, shotPoints } from './shot.js';
@@ -14,6 +14,7 @@ const MODES = {
   libre: { timed: false, duel: false },
   chrono: { timed: true, duel: false },
   duel: { timed: true, duel: true },
+  concours: { timed: true, duel: false, contest: true },
 };
 
 export class Game {
@@ -23,7 +24,7 @@ export class Game {
     this.player = { x: 0, z: 5, speed: 0, walk: 0 };
     this.ball = createBall();
     this.defender = new Defender();
-    this.mode = 'menu'; // menu | libre | chrono | duel | fini
+    this.mode = 'menu'; // menu | libre | chrono | duel | concours | fini
     this.lastMode = null; // mode de la partie en cours ou terminée
     this.rules = MODES.libre;
     this.level = null; // niveau de carrière en cours
@@ -35,7 +36,8 @@ export class Game {
     this.made = 0;
     this.attempts = 0;
     this.streak = 0;
-    this.timeLeft = this.level?.seconds ?? RULES.roundSeconds;
+    this.timeLeft = this.level?.seconds ?? (this.rules.contest ? CONTEST.seconds : RULES.roundSeconds);
+    this.contestOver = false;
     this.bestStreak = 0;
     this.spotIndex = 0; // positions réussies
     this.defender.skill = this.level?.skill ?? 1;
@@ -59,7 +61,7 @@ export class Game {
 
   // Position à rejoindre dans les défis « positions ».
   get spot() {
-    const spots = this.level?.spots;
+    const spots = this.rules.contest ? CONTEST.spots : this.level?.spots;
     return spots ? spots[this.spotIndex % spots.length] : null;
   }
 
@@ -88,7 +90,15 @@ export class Game {
     this.newPossession();
   }
 
+  // Le prochain ballon (ou celui en main) est-il le ballon doré ?
+  get moneyBall() {
+    if (!this.rules.contest) return false;
+    const thrown = this.ballState === 'flight' ? this.attempts - 1 : this.attempts;
+    return thrown % CONTEST.ballsPerSpot === CONTEST.ballsPerSpot - 1;
+  }
+
   heat(amount) {
+    if (this.rules.contest) return; // pas de jauge : le barème reste fixe
     const wasFull = this.flame >= 1;
     this.flame = clamp(this.flame + amount, 0, 1);
     if (this.flame > 0.999) this.flame = 1;
@@ -206,19 +216,18 @@ export class Game {
     if (this.rules.duel) this.stepPossession(dt);
 
     // Le tir lâché avant la sirène compte : on attend qu'il soit joué.
-    if (this.rules.timed && this.timeLeft === 0) {
-      const pending = this.shot && !this.shot.done;
-      if (!pending) {
-        this.mode = 'fini';
-        const value = this.progress;
-        this.emit('end', { value, stars: this.level ? starsFor(this.level, value) : 0 });
-      }
+    const timeUp = this.rules.timed && this.timeLeft === 0 && !(this.shot && !this.shot.done);
+    if (timeUp || this.contestOver) {
+      this.mode = 'fini';
+      const value = this.progress;
+      this.emit('end', { value, stars: this.level ? starsFor(this.level, value) : 0 });
     }
   }
 
   movePlayer(dt, input) {
     const p = this.player;
     let { moveX = 0, moveZ = 0 } = input;
+    if (this.rules.contest) moveX = moveZ = 0; // au concours, le jeu te place
     // Sauter pour le rebond rapproche du ballon (la webcam ne permet pas d'avancer).
     const lunging = this.loose && this.jumpT !== null && input.lunge !== false;
     const len = Math.hypot(moveX, moveZ);
@@ -417,7 +426,9 @@ export class Game {
     const result = computeShot(from, this.charge, this.random, window * this.assist.windowScale, wobble);
     Object.assign(this.ball, from, { vx: result.vx, vy: result.vy, vz: result.vz });
     this.shot = {
-      points: shotPoints(this.player.x, this.player.z),
+      points: this.rules.contest ? (this.moneyBall ? CONTEST.moneyPoints : 1) : shotPoints(this.player.x, this.player.z),
+      money: this.moneyBall,
+      doneFor: 0,
       quality: result.quality,
       scored: false,
       done: false,
@@ -455,10 +466,10 @@ export class Game {
         this.streak++;
         this.bestStreak = Math.max(this.bestStreak, this.streak);
         const spot = this.spot;
-        if (spot && Math.hypot(shot.from.x - spot.x, shot.from.z - spot.z) < 1.2) this.spotIndex++;
+        if (this.level && spot && Math.hypot(shot.from.x - spot.x, shot.from.z - spot.z) < 1.2) this.spotIndex++;
         if (this.level?.bonus && this.timeLeft > 0) this.timeLeft += this.level.bonus;
         if (this.rules.duel) this.restartIn = DEFENDER.resetDelay;
-        this.emit('score', { points, swish: !shot.touched, double: shot.double });
+        this.emit('score', { points, swish: !shot.touched, double: shot.double, money: shot.money });
         // Un tir doublé consomme la jauge.
         if (shot.double) this.flame = 0;
         else this.heat(FLAME.basket + (shot.touched ? 0 : FLAME.swish));
@@ -476,6 +487,11 @@ export class Game {
     if (shot.floorAge !== null) shot.floorAge += dt;
     if (shot.age > RULES.maxFlight && !shot.done) this.miss(); // coincé sur la planche
 
+    if (this.rules.contest) {
+      this.stepContest(dt);
+      return;
+    }
+
     if (this.rules.duel) {
       if (shot.loose) this.contestRebound();
       return;
@@ -488,6 +504,23 @@ export class Game {
     const canLeave = shot.done;
     if (canLeave && (returned || (near && shot.age > 0.5) || input.recall || shot.age > RULES.maxFlight)) {
       this.giveBall();
+    }
+  }
+
+  // Concours : ballon suivant, position suivante, fin après le 25e tir.
+  stepContest(dt) {
+    const shot = this.shot;
+    if (!shot.done) return;
+    shot.doneFor += dt;
+    const total = CONTEST.spots.length * CONTEST.ballsPerSpot;
+    if (this.attempts >= total) {
+      if (shot.doneFor >= CONTEST.endDelay) this.contestOver = true;
+    } else if (shot.doneFor >= CONTEST.nextBallDelay && this.timeLeft > 0) {
+      const spot = Math.floor(this.attempts / CONTEST.ballsPerSpot);
+      const moved = spot !== this.spotIndex;
+      this.spotIndex = spot;
+      this.giveBall();
+      if (moved) this.emit('spot', { number: spot + 1 });
     }
   }
 
