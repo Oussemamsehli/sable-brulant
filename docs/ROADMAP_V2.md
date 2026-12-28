@@ -8,7 +8,7 @@ Chaque affirmation importante porte son origine :
 ## 0. À retenir
 
 1. La base est saine : logique de jeu pure, intentions, événements, configuration à part. Le Fitness Engine peut s'ajouter à côté sans réécriture. **[lu]**
-2. **Le code actuel ne respecte pas la règle « ne pas bloquer le rendu pendant l'inférence »** : `detectForVideo` s'exécute sur le fil principal, dans la boucle de rendu. Avec la webcam, le jeu tombe à 13–22 images/s. **[mesuré]** C'est le premier chantier.
+2. **Le code actuel ne respecte pas la règle « ne pas bloquer le rendu pendant l'inférence »** : `detectForVideo` s'exécute sur le fil principal, dans la boucle de rendu. Webcam allumée, une image passe de 17 ms à 57–76 ms (p50) et le jeu tombe à 13–29 images/s. **[mesuré]**, Firefox sans écran, en calibration, personne dans l'image. C'est le premier chantier.
 3. Deux des quatre exercices (coups de poing vers la caméra, rotations du torse) reposent surtout sur la **profondeur**, que la caméra unique estime mal. À valider sur de vrais enregistrements avant de construire la séance. **[supposé]**
 4. Les gestes webcam n'ont **jamais été validés avec une vraie personne**. Tout le volet fitness dépend de cette validation.
 
@@ -80,15 +80,17 @@ Boucle : pas fixe de 1/120 s pour la simulation, rendu libre. La logique coûte 
 
 ## 3. Performance et mémoire
 
-Mesures dans **Firefox sans écran**, 1280×800, puce graphique Intel intégrée. La machine a aussi une RTX 4050 : les chiffres ne valent pas pour ton Firefox habituel.
+Mesures dans **Firefox sans écran**, 1280×800, rendu rapporté « Intel(R) HD Graphics, or similar » (libellé générique). Elles viennent de scripts temporaires, hors du dépôt : l'annexe B ne les reproduit pas.
+ La machine a aussi une RTX 4050 : les chiffres ne valent pas pour ton Firefox habituel.
 
 | Situation | Images/s | Image p50 / p95 |
 | --- | --- | --- |
 | Jeu, effets complets | 34–54 (variable d'une mesure à l'autre) | 18–29 / 36–49 ms |
 | Jeu, effets réduits (`G`) | 57–60 | 17 / 20–27 ms |
-| Webcam allumée | 13–22 | 57–76 / 92–109 ms |
+| Webcam allumée | 13–29 (28–29 la veille) | 57–76 / 92–109 ms (mesures du jour) |
 
-- **Inférence** : p50 60 ms, p95 80 ms, environ 11 analyses/s, **sans personne dans l'image** (une mesure antérieure donnait 33–37 ms et 21/s). MediaPipe utilise le délégué graphique WebGL sur la puce Intel. Avec une personne : non mesuré.
+- **Inférence** : p50 60 ms, p95 80 ms, environ 11 analyses/s, **sans personne dans l'image** (une mesure antérieure donnait 33–37 ms et 21/s). MediaPipe a créé un contexte WebGL et n'a signalé aucun repli sur le processeur. Avec une personne : non mesuré.
+- **Second passage plus lent** : dans la même page, le défi 60 s est passé de 54 à 37 images/s. Observé, cause inconnue.
 - **Appels de dessin** : environ 330 par image (chrono), 380 (duel), moitié moins effets réduits. Les ampoules et troncs de palmiers sont des objets séparés, à regrouper.
 - **Ressources 3D** : textures, tampons et programmes strictement stables après 11 cycles menu ↔ partie. Pas de fuite de ce côté.
 - **Webcam** : les pistes sont bien arrêtées à chaque coupure. Mémoire des processus : 655 → 1089 Mo après 20 cycles, 889 Mo après 75 s de repos. **Croissance observée, cause non isolée.** Pistes : modèle relu et détecteur reconstruit à chaque activation, `video.srcObject` jamais remis à `null`. **[lu]**
@@ -205,7 +207,7 @@ Règles communes de validation : départ depuis la position de repos, amplitude 
 | R11 | Perte de la caméra en cours de séance | données perdues ou fausses | pause, message, reprise ou fin propre |
 | R12 | Licence / poids du modèle plus précis si « lite » ne suffit pas | chargement plus long | décision séparée, seulement si mesuré nécessaire |
 
-Détail de R6, à couvrir par des tests : `Entrée` lancerait le défi 60 s ; `Échap` irait au menu basket au lieu de mettre en pause ; un saut relancerait une partie sur l'écran de fin ; `C`, `V`, `M`, `G` restent utiles ; la souris déclenche un tir sur le canevas.
+Détail de R6, à couvrir par des tests : `Entrée` lancerait le défi 60 s ; `Échap` irait au menu basket au lieu de mettre en pause. Le saut ne relance une partie que si `game.mode` vaut `fini` : une séance ouverte depuis un écran de fin doit d'abord repasser par `toMenu`. La souris est sans effet au menu. `C`, `V`, `M`, `G` restent utiles.
 
 ## 8. Stratégie de tests
 
@@ -336,5 +338,7 @@ node --test --experimental-test-coverage
 ```bash
 npm run dev
 ```
+
+Ces commandes ne rejouent pas les mesures de performance et de mémoire du § 3.
 
 Attendu : seul `docs/` diffère de `47fddeb` (la deuxième commande n'affiche rien) ; 34 tests réussis ; build réussi.
