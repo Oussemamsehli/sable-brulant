@@ -235,6 +235,21 @@ Pour **toutes** les phases : `npm test` réussit avec les 34 tests d'origine non
 
 Acceptation : pour chaque exercice retenu, sur des enregistrements qui n'ont pas servi au réglage, au moins 9 répétitions sur 10 comptées, aucun double comptage, zéro répétition sur les enregistrements « sans exercice ». Un exercice qui échoue est remplacé ou reporté, pas livré.
 
+#### État au 28/12/2026 : en attente d'essais réels (non acceptée)
+
+| Étape | État |
+| --- | --- |
+| 1a worker | codé ; critère **non vérifié** sur un Firefox normal |
+| 1b enregistreur | prêt (`/record.html`) ; aucune prise réelle |
+| 1c validation | 4 exercices testés sur squelettes synthétiques seulement ; coups et rotations provisoires |
+
+Mesures sans écran, machine chargée par d'autres programmes, donc très variables
+(image p95 effets complets) : fil principal 100 ms ; worker GPU 83–84 ms ;
+worker CPU 50–84 ms. Analyse 4 à 18/s. Le worker CPU est le choix par défaut.
+Le blocage des connexions externes s'applique aussi dans le worker (vérifié).
+Mémoire sur 20 activations puis repos : +110 Mo avec le worker CPU, +234 Mo
+avant ; pas encore plate.
+
 ### Phase 2 — Burn Session
 
 Choix du niveau, présentation, consignes de sécurité, calibration, échauffement, exercices, récupération, retour au calme, résumé ; HUD ; démonstration ; pause et arrêt.

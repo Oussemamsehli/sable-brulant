@@ -74,3 +74,16 @@ fin lance la suite.
 Halo lumineux, public, guirlandes, oiseaux, voilier, phare, confettis, flammes et
 poussière de sable, tout généré par le code. `G` coupe les effets coûteux ; le
 jeu le fait seul si l'affichage reste lent.
+
+## Fitness (en construction, voir docs/ROADMAP_V2.md)
+
+La détection de pose tourne dans un Web Worker (`?pose=main` revient à l'ancien
+chemin, `?delegate=gpu` essaie la puce graphique). En mode debug (`V`), le
+panneau affiche la cadence d'analyse et la fluidité.
+
+- `src/fitness/` : signaux, exercices, comptage des répétitions (seuils dans
+  `src/fitness.config.js`). Pas encore branché au jeu.
+- `http://localhost:5183/record.html` : enregistre les points du corps (aucune
+  image) dans `recordings/`, ignoré par Git.
+- `npm run replay` : compare le comptage aux répétitions réellement faites.
+- `npm run test:e2e` : vérifications dans Firefox sans écran (serveur lancé).

@@ -68,3 +68,18 @@ test('un échec à l’ouverture laisse le clavier et un message', async () => {
   assert.equal(control.state, 'off');
   assert.match(control.message, /clavier/i);
 });
+
+test('caméra asynchrone : pas de double cadence, et le temps est celui de la capture', async () => {
+  const camera = Object.assign(fakeCamera(), { async: true, frameTime: 0, delegate: 'CPU' });
+  const control = new WebcamControl({ openCamera: async () => camera });
+  await control.toggle();
+  const seen = [];
+  control.calibrator.update = (_landmarks, time) => (seen.push(time), { message: '', progress: 0, result: null });
+  for (const now of [1000, 1005, 1010]) {
+    camera.next = standing();
+    camera.frameTime = now - 80;
+    control.update(now, fakeCanvas());
+  }
+  assert.deepEqual(seen, [0.92, 0.925, 0.93]);
+  assert.equal(control.stats().worker, true);
+});

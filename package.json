@@ -10,6 +10,7 @@
     "test": "node --test",
     "predev": "node scripts/copy-mediapipe.mjs",
     "prebuild": "node scripts/copy-mediapipe.mjs",
+    "replay": "node scripts/replay.mjs",
     "test:e2e": "node e2e/pose-worker.mjs && node e2e/worker-privacy.mjs && node e2e/recorder.mjs"
   },
   "dependencies": {
