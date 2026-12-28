@@ -5,7 +5,8 @@ import { Game } from './game.js';
 import { GESTURES } from './gestures.config.js';
 import { Hud } from './hud.js';
 import { KeyboardMouseInput, mergeIntents } from './input.js';
-import { attackerPose, createPlayer, defenderPose } from './player.js';
+import { createCharacter } from './character.js';
+import { attackerPose, defenderPose } from './player.js';
 import { createBallMesh, createWorld } from './scene.js';
 import { createEffects } from './effects.js';
 import { createScenery } from './scenery.js';
@@ -31,8 +32,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 400);
 const { scene, net, time, setNight } = createWorld();
 const scenery = createScenery(scene);
-const player = createPlayer();
-const rival = createPlayer({ jersey: '#3a2a78', shorts: '#e9c46a', skin: '#8d5a3b' });
+const player = createCharacter();
+const rival = createCharacter({ jersey: '#3a2a78', shorts: '#e9c46a', skin: '#8d5a3b', shoes: '#1b1b2a', tint: '#b8a49c', band: '#e9c46a' });
 const ball = createBallMesh();
 const marker = new THREE.Mesh(
   new THREE.RingGeometry(0.45, 0.62, 32),

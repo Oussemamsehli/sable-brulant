@@ -88,3 +88,10 @@ mêmes options d'adresse.
   image) dans `recordings/`, ignoré par Git.
 - `npm run replay` : compare le comptage aux répétitions réellement faites.
 - `npm run test:e2e` : vérifications dans Firefox sans écran (serveur lancé).
+
+## Personnages
+
+Joueur et adversaire : modèles « Universal Base Characters » de
+[Quaternius](https://quaternius.com) (CC0, voir `public/characters/LICENSE.txt`),
+allégés par `scripts/prepare-characters.py`. `?perso=capsules` revient aux
+anciens personnages.
