@@ -11,7 +11,7 @@ export class CameraError extends Error {
   userMessage = true;
 }
 
-async function loadModel() {
+export async function loadModel() {
   const response = await fetch(MODEL_PATH);
   // Le serveur de développement répond index.html pour un fichier absent.
   if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
@@ -20,7 +20,7 @@ async function loadModel() {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-async function openCamera() {
+export async function openCamera() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
@@ -73,6 +73,7 @@ export async function createCamera() {
     },
     close() {
       video.srcObject.getTracks().forEach((track) => track.stop());
+      video.srcObject = null;
       landmarker.close();
     },
   };

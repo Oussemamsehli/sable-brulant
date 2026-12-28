@@ -201,3 +201,4 @@ button.level:disabled { opacity: 0.45; cursor: default; box-shadow: none; transf
 #career h2 { margin-bottom: 8px; }
 button.level:disabled { opacity: 1; background: #b8b4bd; color: #3d3a48; }
 button.level:disabled i { color: #6b6675; }
+#cam-stats { font-variant-numeric: tabular-nums; color: #9dffd8; }

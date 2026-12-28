@@ -10,6 +10,7 @@ import { createBallMesh, createWorld } from './scene.js';
 import { createEffects } from './effects.js';
 import { createScenery } from './scenery.js';
 import { createCamera } from './webcam/camera.js';
+import { createWorkerCamera } from './webcam/worker-camera.js';
 import { WebcamControl } from './webcam/control.js';
 
 const STEP = 1 / 120;
@@ -63,7 +64,41 @@ function showWebcam() {
   $('cam-error').textContent = state === 'off' ? message : '';
 }
 
-const webcam = new WebcamControl({ openCamera: createCamera, onChange: showWebcam });
+// Analyse dans un worker ; repli sur le fil principal s'il ne démarre pas.
+// ?pose=main force l'ancien chemin, pour comparer.
+async function openPoseCamera() {
+  const query = new URLSearchParams(location.search);
+  if (query.get('pose') !== 'main') {
+    try {
+      // CPU par défaut : il laisse la puce graphique au rendu.
+      const delegate = query.get('delegate') === 'gpu' ? 'GPU' : 'CPU';
+      return await createWorkerCamera({ fps: GESTURES.tracking.detectFps, delegate });
+    } catch (error) {
+      console.warn('Détection en worker indisponible', error);
+    }
+  }
+  return createCamera();
+}
+
+const webcam = new WebcamControl({ openCamera: openPoseCamera, onChange: showWebcam });
+
+// Chiffres à relever en mode debug (V) : cadence d'analyse et fluidité.
+const frameTimes = [];
+let statsAt = 0;
+function showStats(now, dt) {
+  frameTimes.push(dt * 1000);
+  if (frameTimes.length > 240) frameTimes.shift();
+  if (now - statsAt < 500) return;
+  statsAt = now;
+  const s = webcam.stats();
+  $('cam-stats').hidden = !(webcam.debug && s);
+  if (!s) return;
+  const sorted = [...frameTimes].sort((a, b) => a - b);
+  const p95 = sorted[Math.floor(sorted.length * 0.95)];
+  const where = s.worker ? `worker ${s.delegate}` : 'fil principal';
+  const ms = s.inferenceMs ? ` · ${s.inferenceMs.toFixed(0)} ms` : '';
+  $('cam-stats').textContent = `${where} · ${s.rate.toFixed(0)} analyses/s${ms} · image p95 ${p95.toFixed(0)} ms · effets ${effects.high ? 'complets' : 'réduits'}`;
+}
 
 function toggleDebug() {
   webcam.debug = !webcam.debug;
@@ -257,6 +292,7 @@ renderer.setAnimationLoop((now) => {
     hud.flash('Effets réduits (G pour les remettre)');
   }
   webcam.update(now, $('cam-view'));
+  showStats(now, dt);
   // Le jeu attend pendant la calibration et le compte à rebours.
   const waiting = game.playing && (webcam.state === 'calibrating' || countdown > 0);
   if (waiting && webcam.state !== 'calibrating') countdown = Math.max(0, countdown - dt);

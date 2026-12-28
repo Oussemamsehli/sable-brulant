@@ -21,6 +21,7 @@ export class WebcamControl {
     this.landmarks = null;
     this.calibrator = new Calibrator(config);
     this.lastDetect = 0;
+    this.arrivals = [];
     this.intents = this.neutral();
   }
 
@@ -62,9 +63,28 @@ export class WebcamControl {
     this.set('calibrating', 'Mets-toi debout face à la caméra, bras le long du corps.');
   }
 
+  // Analyses par seconde, pour le panneau debug.
+  count(now) {
+    this.arrivals.push(now);
+    while (now - this.arrivals[0] > 2000) this.arrivals.shift();
+  }
+
+  stats() {
+    if (!this.camera) return null;
+    const span = this.arrivals.at(-1) - this.arrivals[0];
+    return {
+      rate: span > 0 ? (this.arrivals.length - 1) / (span / 1000) : 0,
+      worker: Boolean(this.camera.async),
+      delegate: this.camera.delegate ?? null,
+      inferenceMs: this.camera.inferenceMs ?? null,
+    };
+  }
+
   /** now en millisecondes. */
   update(now, canvas) {
-    if (!this.camera || now - this.lastDetect < 1000 / this.config.tracking.detectFps - 2) return;
+    if (!this.camera) return;
+    // Une caméra asynchrone cadence elle-même ses analyses.
+    if (!this.camera.async && now - this.lastDetect < 1000 / this.config.tracking.detectFps - 2) return;
     let landmarks;
     try {
       landmarks = this.camera.detect(now);
@@ -75,13 +95,16 @@ export class WebcamControl {
       return;
     }
     if (landmarks === undefined) return;
-    this.lastDetect = now;
+    // Les vitesses des gestes se mesurent à l'instant de capture, pas d'arrivée.
+    const time = this.camera.async ? this.camera.frameTime : now;
+    this.lastDetect = time;
     this.landmarks = landmarks;
+    this.count(now);
     const video = this.camera.video;
     const aspect = video.videoWidth / video.videoHeight || 4 / 3;
 
     if (this.state === 'calibrating') {
-      const step = this.calibrator.update(landmarks, now / 1000, aspect);
+      const step = this.calibrator.update(landmarks, time / 1000, aspect);
       this.progress = step.progress;
       if (step.result) {
         this.detector = new GestureDetector(step.result, this.config);
@@ -89,7 +112,7 @@ export class WebcamControl {
       } else if (step.message !== this.message) this.set('calibrating', step.message);
       else this.onChange();
     } else if (this.state === 'active') {
-      const next = this.detector.update(landmarks, now / 1000, aspect);
+      const next = this.detector.update(landmarks, time / 1000, aspect);
       for (const key of EVENTS) next[key] ||= this.intents[key]; // non encore lus
       this.intents = next;
       const message = this.detector.body ? 'Webcam prête' : 'Corps non visible';
