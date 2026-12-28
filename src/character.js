@@ -14,38 +14,45 @@ function loadAssets() {
   return assets;
 }
 
-// Zones de la tenue, d'après l'os dominant et la hauteur au repos.
-function paintZones(mesh, bone) {
+// Repères de la tenue dans la pose de repos : hauteur, écart au centre, bras ou
+// non. La coupe se fait ensuite pixel par pixel, pour des ourlets droits.
+function markOutfit(mesh, bone) {
   const { position, skinIndex } = mesh.geometry.attributes;
-  if (mesh.geometry.attributes.zone) return;
-  const names = mesh.skeleton.bones.map((b) => b.name);
   const height = (n) => bone(n).getWorldPosition(new THREE.Vector3()).y;
-  const neck = height('neck_01');
-  const waist = height('spine_01') + 0.06;
-  const knee = height('calf_l');
-  const zone = new Float32Array(position.count);
+  const cuts = new THREE.Vector3(height('calf_l') + 0.06, height('spine_01') + 0.06, height('neck_01') - 0.02);
+  if (mesh.geometry.attributes.outfit) return cuts;
+  const names = mesh.skeleton.bones.map((b) => b.name);
+  const outfit = new Float32Array(position.count * 3);
   const p = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
     mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
-    if (/upperarm|lowerarm|hand|index|middle|pinky|ring|thumb/.test(names[skinIndex.getX(i)])) continue;
-    if (p.y < waist && p.y > knee + 0.05) zone[i] = 2;
-    else if (p.y >= waist && p.y < neck - 0.02 && Math.abs(p.x) < 0.2) zone[i] = 1;
+    const arm = /upperarm|lowerarm|hand|index|middle|pinky|ring|thumb/.test(names[skinIndex.getX(i)]);
+    outfit.set([p.y, Math.abs(p.x), arm ? 1 : 0], i * 3);
   }
-  mesh.geometry.setAttribute('zone', new THREE.BufferAttribute(zone, 1));
+  mesh.geometry.setAttribute('outfit', new THREE.BufferAttribute(outfit, 3));
+  return cuts;
 }
 
-function dress(material, jersey, shorts) {
-  const uniforms = { jersey: { value: new THREE.Color(jersey) }, shorts: { value: new THREE.Color(shorts) } };
+function dress(material, jersey, shorts, cuts) {
+  const uniforms = {
+    jersey: { value: new THREE.Color(jersey) },
+    shorts: { value: new THREE.Color(shorts) },
+    cuts: { value: cuts }, // bas du short, taille, encolure
+  };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader =
-      'attribute float zone; varying float vZone;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone;');
+      'attribute vec3 outfit; varying vec3 vOutfit;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOutfit = outfit;');
     shader.fragmentShader =
-      'uniform vec3 jersey; uniform vec3 shorts; varying float vZone;\n' +
+      'uniform vec3 jersey; uniform vec3 shorts; uniform vec3 cuts; varying vec3 vOutfit;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\nif (vZone > 1.5) diffuseColor.rgb = shorts;\nelse if (vZone > 0.5) diffuseColor.rgb = jersey;',
+        `#include <map_fragment>
+        if (vOutfit.z < 0.5) {
+          if (vOutfit.x > cuts.x && vOutfit.x < cuts.y) diffuseColor.rgb = shorts;
+          else if (vOutfit.x >= cuts.y && vOutfit.x < cuts.z && vOutfit.y < 0.2) diffuseColor.rgb = jersey;
+        }`,
       );
   };
   material.customProgramCacheKey = () => 'tenue';
@@ -72,10 +79,10 @@ function createRig([body, hair], { jersey, shorts, shoes, tint, band }) {
     mesh.castShadow = true;
     mesh.frustumCulled = false; // la boîte englobante ne suit pas les os
     if (mesh.material.name !== 'MI_Superhero_Male') return;
-    paintZones(mesh, bone);
+    const cuts = markOutfit(mesh, bone);
     mesh.material = mesh.material.clone();
     mesh.material.color.set(tint);
-    dress(mesh.material, jersey, shorts);
+    dress(mesh.material, jersey, shorts, cuts);
   });
 
   // Coiffure, bandeau et chaussures accrochés aux os, placés dans la pose de repos.
@@ -183,7 +190,10 @@ function animate(rig, root, targets, stance, moving) {
   }
   for (const arm of targets.arms) {
     const s = arm.side > 0 ? 'l' : 'r';
-    root.localToWorld(goal.copy(arm.hand));
+    goal.copy(arm.hand);
+    // Une main ne traverse pas le corps (dribble entre les jambes) : elle passe devant.
+    if (Math.abs(goal.x) < 0.22 && goal.y > 0.4 && goal.y < 1.5 && goal.z < 0.3) goal.z = 0.3;
+    root.localToWorld(goal);
     bend.set(arm.side * 0.8, -0.5, -0.6).applyQuaternion(rootQ);
     // Le poignet s'arrête avant la cible : la paume arrive dessus.
     reach(rig.bone(`upperarm_${s}`), rig.bone(`lowerarm_${s}`), rig.bone(`hand_${s}`), goal, bend, 0.06);
