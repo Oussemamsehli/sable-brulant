@@ -131,3 +131,18 @@ export const FLAME = {
   miss: 0.2, // perdu à chaque tir raté
   multiplier: 2,
 };
+
+// Concours à 3 points : 5 positions, 5 ballons chacune, le dernier compte double.
+const CONTEST_RADIUS = 6.6;
+export const CONTEST = {
+  seconds: 75,
+  ballsPerSpot: 5,
+  moneyPoints: 2,
+  nextBallDelay: 0.35, // après que le tir est joué
+  endDelay: 1.2, // après le dernier tir
+  // Angles depuis l'axe du panier, de la gauche vers la droite.
+  spots: [-75, -40, 0, 40, 75].map((deg) => ({
+    x: CONTEST_RADIUS * Math.sin((deg * Math.PI) / 180),
+    z: CONTEST_RADIUS * Math.cos((deg * Math.PI) / 180),
+  })),
+};

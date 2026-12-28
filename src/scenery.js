@@ -105,6 +105,9 @@ function createLights(group) {
     post.castShadow = true;
     group.add(post);
   }
+  // Guirlandes latérales à part : on les retire quand la caméra filme de côté.
+  const sides = new THREE.Group();
+  group.add(sides);
   const strands = [[0, 1], [1, 2], [3, 4], [4, 5], [0, 3]];
   const colors = ['#ffd166', '#ff6b4a', '#9dffd8', '#ff9ecb'];
   const bulbs = colors.map((c) => new THREE.MeshBasicMaterial({ color: c }));
@@ -126,11 +129,12 @@ function createLights(group) {
       if (i > 0 && i < count) {
         const bulb = new THREE.Mesh(geometry, bulbs[i % bulbs.length]);
         bulb.position.copy(p).y -= 0.08;
-        group.add(bulb);
+        (long ? group : sides).add(bulb);
       }
     }
-    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), wire));
+    (long ? group : sides).add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), wire));
   }
+  return sides;
 }
 
 function createBirds(group) {
@@ -209,7 +213,7 @@ function createLighthouse(group) {
 export function createScenery(scene) {
   const group = new THREE.Group();
   const crowd = createCrowd(group);
-  createLights(group);
+  const sideLights = createLights(group);
   const birds = createBirds(group);
   const boat = createBoat(group);
   const lighthouse = createLighthouse(group);
@@ -217,6 +221,9 @@ export function createScenery(scene) {
 
   let excitement = 0;
   return {
+    showSideLights(on) {
+      sideLights.visible = on;
+    },
     cheer(strength = 1) {
       excitement = Math.max(excitement, strength);
     },

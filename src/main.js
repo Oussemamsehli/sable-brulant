@@ -6,6 +6,7 @@ import { GESTURES } from './gestures.config.js';
 import { Hud } from './hud.js';
 import { KeyboardMouseInput, mergeIntents } from './input.js';
 import { createCharacter } from './character.js';
+import { createRacks } from './racks.js';
 import { attackerPose, defenderPose } from './player.js';
 import { createBallMesh, createWorld } from './scene.js';
 import { createEffects } from './effects.js';
@@ -34,6 +35,9 @@ const scenery = createScenery(scene);
 const player = createCharacter();
 const rival = createCharacter({ jersey: '#3a2a78', shorts: '#e9c46a', skin: '#8d5a3b', shoes: '#1b1b2a', tint: '#b8a49c', band: '#e9c46a' });
 const ball = createBallMesh();
+const ballSkin = ball.children[0].material;
+const ballColor = ballSkin.color.clone();
+const racks = createRacks(scene);
 const marker = new THREE.Mesh(
   new THREE.RingGeometry(0.45, 0.62, 32),
   new THREE.MeshBasicMaterial({ color: '#9dffd8', transparent: true, opacity: 0.9 }),
@@ -191,6 +195,11 @@ function render(dt) {
 
   const b = game.ball;
   ball.position.set(b.x, b.y, b.z);
+  // Le ballon doré se voit aussi en main et en vol.
+  if (game.ballState === 'flight' ? game.shot.money : game.moneyBall) ballSkin.color.set('#ffd23f');
+  else ballSkin.color.copy(ballColor);
+  racks.update(game);
+  scenery.showSideLights(!game.rules.contest);
   if (game.ballState === 'flight') {
     ball.rotation.x += b.vz * dt * 5;
     ball.rotation.z -= b.vx * dt * 5;
@@ -209,6 +218,14 @@ function render(dt) {
   // Le regard monte un peu pour suivre les tirs en cloche.
   const lift = game.ballState === 'flight' ? Math.max(0, b.y - 3.6) * 0.35 : 0;
   lookGoal.set(p.x * 0.35, 1.85 + lift, p.z * 0.3 - 0.2);
+  // Au concours, la caméra reste derrière le tireur, dans l'axe du panier.
+  if (game.rules.contest) {
+    const d = Math.hypot(p.x, p.z) || 1;
+    const back = 4.8 + narrow;
+    // Assez haut pour passer au-dessus des guirlandes.
+    camGoal.set(p.x + (p.x / d) * back, 5.3, p.z + (p.z / d) * back);
+    lookGoal.set(p.x * 0.3, 0.7 + lift, p.z * 0.3);
+  }
   const k = 1 - Math.exp(-dt * 5);
   camera.position.lerp(camGoal, k);
   camTarget.lerp(lookGoal, k);
