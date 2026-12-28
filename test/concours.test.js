@@ -36,12 +36,16 @@ test('les 5 positions sont à 3 points et sur le terrain', () => {
 test('un sans-faute : 30 points, 25 tirs, et le temps suffit', () => {
   const game = contest();
   const events = [];
-  for (let i = 0; i < 25 && game.mode === 'concours'; i++) events.push(...shoot(game));
+  const spots = [];
+  for (let i = 0; i < 25 && game.mode === 'concours'; i++) {
+    spots.push(game.spotIndex);
+    events.push(...shoot(game));
+  }
+  assert.deepEqual(spots, Array.from({ length: 25 }, (_, i) => Math.floor(i / 5)));
   assert.equal(game.score, 30);
   assert.equal(game.attempts, 25);
   assert.equal(game.mode, 'fini');
   assert.ok(game.timeLeft > 10, `marge : ${game.timeLeft.toFixed(1)} s`);
-  assert.deepEqual(events.filter((e) => e.type === 'spot').map((e) => e.number), [2, 3, 4, 5]);
   assert.equal(events.filter((e) => e.type === 'score' && e.money).length, 5);
   assert.equal(events.filter((e) => e.type === 'end').length, 1);
 });
@@ -76,4 +80,12 @@ test('la sirène termine le concours ; les autres modes gardent leurs règles', 
   game.start('chrono');
   assert.equal(game.moneyBall, false);
   assert.equal(game.spot, null);
+});
+
+test('avec la webcam, le concours dure plus longtemps', () => {
+  const game = new Game();
+  game.start('concours', null, { webcam: true });
+  assert.equal(game.timeLeft, CONTEST.webcamSeconds);
+  game.start('concours');
+  assert.equal(game.timeLeft, CONTEST.seconds);
 });

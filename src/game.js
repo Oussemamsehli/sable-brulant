@@ -36,7 +36,7 @@ export class Game {
     this.made = 0;
     this.attempts = 0;
     this.streak = 0;
-    this.timeLeft = this.level?.seconds ?? (this.rules.contest ? CONTEST.seconds : RULES.roundSeconds);
+    this.timeLeft = this.level?.seconds ?? (this.rules.contest ? (this.webcam ? CONTEST.webcamSeconds : CONTEST.seconds) : RULES.roundSeconds);
     this.contestOver = false;
     this.bestStreak = 0;
     this.spotIndex = 0; // positions réussies
@@ -74,7 +74,8 @@ export class Game {
     return this.score;
   }
 
-  start(mode, level = null) {
+  start(mode, level = null, { webcam = false } = {}) {
+    this.webcam = webcam;
     if (level) mode = level.duel ? 'duel' : 'chrono';
     this.level = level;
     this.mode = mode;
@@ -517,10 +518,8 @@ export class Game {
       if (shot.doneFor >= CONTEST.endDelay) this.contestOver = true;
     } else if (shot.doneFor >= CONTEST.nextBallDelay && this.timeLeft > 0) {
       const spot = Math.floor(this.attempts / CONTEST.ballsPerSpot);
-      const moved = spot !== this.spotIndex;
-      this.spotIndex = spot;
+      this.spotIndex = spot; // le bandeau du haut l'annonce, sans masquer le résultat
       this.giveBall();
-      if (moved) this.emit('spot', { number: spot + 1 });
     }
   }
 

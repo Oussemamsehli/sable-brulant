@@ -120,7 +120,6 @@ export class Hud {
       const call = e.double ? 'EN FEU ! ' : e.money ? 'BALLON DORÉ ! ' : e.swish ? 'SWISH ! ' : 'PANIER ! ';
       this.flash(`${call}+${e.points}`, 'good');
     }
-    if (e.type === 'spot') this.flash(`Position ${e.number} / ${CONTEST.spots.length}`);
     if (e.type === 'miss') this.flash(e.quality === 'parfait' ? 'Raté' : `Raté — ${e.quality}`, 'bad');
     if (e.type === 'shoot' && e.quality === 'parfait') this.flash('Timing parfait', 'good');
   }

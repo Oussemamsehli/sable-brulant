@@ -136,6 +136,7 @@ export const FLAME = {
 const CONTEST_RADIUS = 6.6;
 export const CONTEST = {
   seconds: 75,
+  webcamSeconds: 130, // gestes plus lents, et pas de rythme de sauts forcé
   ballsPerSpot: 5,
   moneyPoints: 2,
   nextBallDelay: 0.35, // après que le tir est joué

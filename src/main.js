@@ -100,7 +100,7 @@ function start(mode, level = null) {
   webcam.resetGestures();
   // Avec la webcam, le temps de retourner à sa place.
   countdown = webcam.state === 'off' ? 0 : GESTURES.startCountdown;
-  game.start(mode, level);
+  game.start(mode, level, { webcam: webcam.state !== 'off' });
   setNight(Boolean(game.level?.night));
   hud.showGame(game);
 }
