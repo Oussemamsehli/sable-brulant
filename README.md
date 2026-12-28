@@ -83,6 +83,7 @@ allégés par `scripts/prepare-characters.py`. `?perso=capsules` revient aux
 anciens personnages.
 
 Test de chargement dans Firefox (serveur lancé) : `npm run test:e2e`.
+
 ## Concours à 3 points
 
 75 secondes (130 avec la webcam), 5 positions autour de l'arc, 5 ballons par position : 1 point par
